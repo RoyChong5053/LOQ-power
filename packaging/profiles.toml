@@ -9,15 +9,35 @@
 
 [power]
 # Apply the mapped profile whenever the AC adapter is plugged or unplugged.
+# AC defaults to `平衡` (the normal/white-LED mode) so the adaptive thermal
+# governor can cap the CPU. `性能` hands thermals back to the EC and lets the
+# die sit at 100 °C.
 auto_switch = true
-ac = "性能"
+ac = "平衡"
 battery = "省电"
 
-[profile.省电]
+# Adaptive frequency cap. Only `scaling_max_freq` is written; the EC keeps
+# the fan curve. `performance` / `max-power` modes ignore this section.
+[thermal]
+enabled = true
+target_c = 90        # working point (shown in the UI)
+hot_c = 92           # step down when the smoothed temperature stays above this
+recover_c = 86       # step back up when it stays below this
+cool_c = 80          # return to the profile ceiling below this
+emergency_c = 100    # walk the ladder faster (every emergency_secs) above this
+floor_khz = 2800000  # lowest ceiling the ladder may use
+step_khz = 200000    # 200 MHz per rung: 4.0 → 3.8 → 3.6 → ...
+step_secs = 20       # seconds above hot_c before one step down
+recover_secs = 90    # seconds below recover_c before one step up
+cool_secs = 600      # seconds below cool_c before releasing the cap
+emergency_secs = 10  # rung interval while above emergency_c
+ac_only = false
+
+[profile."省电"]
 platform = "low-power"
 battery_charge_type = "Long_Life"
 
-[profile.省电.ec]
+[profile."省电".ec]
 gpu_nv_ctgp = 55
 gpu_nv_ppab = 10
 gpu_nv_ac_offset = 10
@@ -29,29 +49,31 @@ ppt_pl3_fppt = 55
 ppt_cpu_cl = 30
 cpu_temp = 85
 
-[profile.省电.cpu]
+[profile."省电".cpu]
 governor = "powersave"
 epp = "power"
 min_khz = 411000
 max_khz = 2800000
 boost = true
 
-[profile.省电.ideapad]
+[profile."省电".ideapad]
 fan_mode = 0
 
-[profile.省电.power_saving]
+[profile."省电".power_saving]
 wifi_power_save = true
 usb_autosuspend = true
 pcie_aspm = "powersupersave"
-nmi_watchdog = true
+# This kernel does not allow enabling the NMI watchdog (write 1 reads back 0),
+# so keep it off to avoid a failed profile application.
+nmi_watchdog = false
 nvme_runtime_pm = "auto"
 audio_power_save = true
 
-[profile.平衡]
+[profile."平衡"]
 platform = "balanced"
 battery_charge_type = "Standard"
 
-[profile.平衡.ec]
+[profile."平衡".ec]
 gpu_nv_ctgp = 60
 gpu_nv_ppab = 15
 gpu_nv_ac_offset = 45
@@ -63,29 +85,29 @@ ppt_pl3_fppt = 55
 ppt_cpu_cl = 45
 cpu_temp = 95
 
-[profile.平衡.cpu]
+[profile."平衡".cpu]
 governor = "performance"
 epp = "performance"
 min_khz = 1800000
 max_khz = 4000000
 boost = true
 
-[profile.平衡.ideapad]
+[profile."平衡".ideapad]
 fan_mode = 1
 
-[profile.平衡.power_saving]
+[profile."平衡".power_saving]
 wifi_power_save = false
 usb_autosuspend = true
 pcie_aspm = "default"
-nmi_watchdog = true
+nmi_watchdog = false
 nvme_runtime_pm = "auto"
 audio_power_save = false
 
-[profile.性能]
+[profile."性能"]
 platform = "performance"
 battery_charge_type = "Fast"
 
-[profile.性能.ec]
+[profile."性能".ec]
 gpu_nv_ctgp = 80
 gpu_nv_ppab = 25
 gpu_nv_ac_offset = 55
@@ -97,17 +119,17 @@ ppt_pl3_fppt = 80
 ppt_cpu_cl = 45
 cpu_temp = 100
 
-[profile.性能.cpu]
+[profile."性能".cpu]
 governor = "performance"
 epp = "performance"
 min_khz = 1800000
 max_khz = 4553000
 boost = true
 
-[profile.性能.ideapad]
+[profile."性能".ideapad]
 fan_mode = 4
 
-[profile.性能.power_saving]
+[profile."性能".power_saving]
 wifi_power_save = false
 usb_autosuspend = false
 pcie_aspm = "performance"
@@ -118,10 +140,10 @@ audio_power_save = false
 # The CUSTOM profile writes EC limits directly. Using it leaves the thermal
 # mode in `custom`, which is why the built-in profiles write EC limits and then
 # restore their own thermal mode.
-[profile.自定义]
+[profile."自定义"]
 platform = "custom"
 
-[profile.自定义.ec]
+[profile."自定义".ec]
 gpu_nv_ctgp = 60
 gpu_nv_ppab = 15
 gpu_nv_ac_offset = 45
@@ -133,7 +155,7 @@ ppt_pl3_fppt = 55
 ppt_cpu_cl = 45
 cpu_temp = 90
 
-[profile.自定义.cpu]
+[profile."自定义".cpu]
 governor = "performance"
 epp = "balance_power"
 min_khz = 1800000

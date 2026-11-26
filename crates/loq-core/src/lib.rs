@@ -16,6 +16,7 @@ pub mod request;
 pub mod services;
 pub mod sysfs;
 pub mod takeover;
+pub mod thermal;
 pub mod tlp;
 pub mod tlp_import;
 pub mod write;

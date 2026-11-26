@@ -183,6 +183,7 @@ pub fn import(fs: &Sysfs) -> Imported {
                 ac: "TLP-AC".to_string(),
                 battery: "TLP-BAT".to_string(),
             },
+            thermal: crate::thermal::ThermalConfig::default(),
             profile: profiles,
         },
         notes,

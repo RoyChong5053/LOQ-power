@@ -18,6 +18,8 @@ Lenovo LOQ 15ARP9（83JC）的 Linux 电源与 EC 控制工具。Rust 实现，�
 - **省电**：WiFi 省电、USB autosuspend、PCIe ASPM、NVMe runtime PM、HDA 省电、
   NMI watchdog；可在 GUI「省电」页单独调整，也会随配置档应用
 - **配置档**：内置省电/平衡/性能/自定义，可自定义 TOML
+- **自适应温控**：normal 模式（`balanced` 等）下按温度阶梯下调 CPU 频率上限，
+  目标 90 °C；`performance` / `max-power` 交还 EC，由固件决定温度墙
 - **自动切换**：默认开启；AC/电池变化、开机、挂起唤醒后重新应用配置档。
   TLP 仍在运行时守护进程进入 standby，不会与 TLP 争抢写入
 - **吸收 TLP**：CPU 调频、PCIe ASPM、WiFi 省电、USB autosuspend、NVMe PM、
@@ -122,6 +124,7 @@ GUI 的「系统 → TLP 接管向导」提供同样的流程。细节见
 - [架构与 D-Bus/polkit 接口](docs/architecture.md)
 - [EC 与内核接口参考](docs/ec-reference.md)
 - [TLP 接管与回滚](docs/takeover.md)
+- [自适应温控](docs/thermal.md)
 - [旧版开发笔记](legacy/DEVELOPMENT.md)
 - [重写计划](plan.md)
 

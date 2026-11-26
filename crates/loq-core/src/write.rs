@@ -51,8 +51,21 @@ pub fn write_verified(
         source,
     })?;
 
-    let actual = fs.read(path).unwrap_or_default();
-    let verified = compare(&actual, value);
+    // Some drivers apply writes asynchronously (`amd-pstate` updates the
+    // effective ceiling on the next CPPC cycle), so give the readback a few
+    // short retries before declaring a verification failure.
+    let mut actual = String::new();
+    let mut verified = false;
+    for attempt in 0..6 {
+        actual = fs.read(path).unwrap_or_default();
+        verified = compare(&actual, value);
+        if verified {
+            break;
+        }
+        if attempt < 5 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
     if !verified {
         return Err(Error::Verification {
             path: path.to_string(),

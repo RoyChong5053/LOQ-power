@@ -5,6 +5,16 @@
 
   type Tab = "dashboard" | "power" | "fan" | "saving" | "system" | "ec";
 
+  interface ThermalState {
+    enabled: boolean;
+    governing: boolean;
+    temp_c: number | null;
+    smoothed_c: number | null;
+    index: number;
+    cap_khz: number | null;
+    base_khz: number | null;
+  }
+
   interface DaemonState {
     active_profile: string;
     power_source: string;
@@ -12,6 +22,7 @@
     ppd_profile: string;
     holds: number;
     standby: boolean;
+    thermal?: ThermalState | null;
   }
 
   interface PowerSavingState {
@@ -646,6 +657,23 @@
             <span class="label">CPU 温度</span>
             <strong>{cpuTemp()}</strong>
             <span class="hint">{capabilities.cpu.governor ?? "—"} · EPP {capabilities.cpu.epp ?? "—"}</span>
+          </article>
+          <article class="card">
+            <span class="label">温控</span>
+            <strong>
+              {daemon?.thermal
+                ? daemon.thermal.governing
+                  ? `${number(daemon.thermal.temp_c)} °C`
+                  : "交给 EC"
+                : "—"}
+            </strong>
+            <span class="hint">
+              {daemon?.thermal
+                ? daemon.thermal.governing
+                  ? `上限 ${number((daemon.thermal.cap_khz ?? 0) / 1000)} GHz · 第 ${daemon.thermal.index} 档`
+                  : `性能模式 · 上限 ${number((daemon.thermal.cap_khz ?? 0) / 1000)} GHz`
+                : "loq-powerd 未运行"}
+            </span>
           </article>
           <article class="card">
             <span class="label">GPU</span>

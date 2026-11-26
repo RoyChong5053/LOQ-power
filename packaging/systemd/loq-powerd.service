@@ -20,7 +20,9 @@ PrivateTmp=yes
 ProtectControlGroups=yes
 ProtectKernelLogs=yes
 ProtectClock=yes
-RestrictAddressFamilies=AF_UNIX
+# `iw` configures WiFi power saving over generic netlink, so AF_NETLINK is
+# required in addition to the system bus socket.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
 RestrictNamespaces=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes

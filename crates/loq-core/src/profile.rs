@@ -76,7 +76,10 @@ impl Default for PowerConfig {
 }
 
 fn default_ac_profile() -> String {
-    "性能".to_string()
+    // `平衡` is the normal/white-LED mode: the adaptive thermal governor is
+    // allowed to cap the CPU there. Auto-applying `性能` on AC would hand
+    // everything back to the EC and let the die sit at 100 °C.
+    "平衡".to_string()
 }
 
 fn default_battery_profile() -> String {
@@ -87,6 +90,10 @@ fn default_battery_profile() -> String {
 pub struct ProfileFile {
     #[serde(default)]
     pub power: PowerConfig,
+    /// Adaptive frequency cap. Missing sections fall back to the defaults,
+    /// which keep normal (balanced/low-power) mode at the 90 °C target.
+    #[serde(default)]
+    pub thermal: crate::thermal::ThermalConfig,
     #[serde(default)]
     pub profile: BTreeMap<String, Profile>,
 }
@@ -127,7 +134,7 @@ impl ProfileFile {
                     wifi_power_save: Some(true),
                     usb_autosuspend: Some(true),
                     pcie_aspm: Some("powersupersave".to_string()),
-                    nmi_watchdog: Some(true),
+                    nmi_watchdog: Some(false),
                     nvme_runtime_pm: Some("auto".to_string()),
                     audio_power_save: Some(true),
                 }),
@@ -165,7 +172,7 @@ impl ProfileFile {
                     wifi_power_save: Some(false),
                     usb_autosuspend: Some(true),
                     pcie_aspm: Some("default".to_string()),
-                    nmi_watchdog: Some(true),
+                    nmi_watchdog: Some(false),
                     nvme_runtime_pm: Some("auto".to_string()),
                     audio_power_save: Some(false),
                 }),
@@ -240,6 +247,7 @@ impl ProfileFile {
 
         Self {
             power: PowerConfig::default(),
+            thermal: crate::thermal::ThermalConfig::default(),
             profile,
         }
     }

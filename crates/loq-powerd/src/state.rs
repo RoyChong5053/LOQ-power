@@ -2,7 +2,8 @@ use std::sync::RwLock;
 
 use loq_core::profile::{ProfileFile, Resolved};
 use loq_core::request::{ApplyRequest, ApplyResponse};
-use loq_core::{Sysfs, apply, battery, platform, powersave, profile};
+use loq_core::thermal::ThermalStatus;
+use loq_core::{Sysfs, apply, battery, cpu, platform, powersave, profile};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PowerSource {
@@ -80,6 +81,10 @@ pub struct State {
     /// switching is suspended so the two managers never fight; the takeover
     /// wizard clears it (or a restart after TLP is disabled).
     pub standby: bool,
+    /// Live thermal governor state, published in the daemon snapshot.
+    pub thermal: ThermalStatus,
+    /// Fallback frequency ceiling when the active profile does not set one.
+    pub thermal_base_khz: Option<u64>,
     next_cookie: u32,
 }
 
@@ -94,6 +99,18 @@ impl State {
             .current
             .unwrap_or_else(|| "balanced".to_string());
         let standby = loq_core::services::is_active("tlp.service") == Some(true);
+        let thermal_base_khz = profiles
+            .get(&active_profile)
+            .ok()
+            .and_then(|profile| profile.cpu.as_ref())
+            .and_then(|cpu| cpu.max_khz)
+            .or_else(|| cpu::detect(&fs).cpuinfo_max_khz);
+        let thermal_status = ThermalStatus {
+            enabled: profiles.thermal.enabled,
+            base_khz: thermal_base_khz,
+            cap_khz: thermal_base_khz,
+            ..Default::default()
+        };
         Self {
             fs,
             profiles,
@@ -102,6 +119,8 @@ impl State {
             ppd_base: thermal_to_ppd(&thermal).to_string(),
             holds: Vec::new(),
             standby,
+            thermal: thermal_status,
+            thermal_base_khz,
             next_cookie: 1,
         }
     }
@@ -193,6 +212,7 @@ impl State {
             "battery": battery,
             "holds": self.holds.len(),
             "standby": self.standby,
+            "thermal": self.thermal,
         })
         .to_string()
     }

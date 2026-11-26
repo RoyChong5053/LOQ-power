@@ -1,6 +1,7 @@
 mod interfaces;
 mod polkit;
 mod state;
+mod thermal;
 mod watcher;
 
 use std::path::PathBuf;
@@ -87,6 +88,7 @@ async fn main() -> Result<()> {
 
     tokio::spawn(watcher::watch(state.clone(), connection.clone()));
     tokio::spawn(watcher::watch_resume(state.clone(), connection.clone()));
+    tokio::spawn(thermal::watch(state.clone(), connection.clone()));
 
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),

@@ -110,6 +110,25 @@ fn drops_unknown_governors_with_a_warning() {
 }
 
 #[test]
+fn shipped_example_config_parses() {
+    // Regression: bare non-ASCII TOML keys (`[profile.省电]`) are invalid and
+    // made the daemon fail at startup. Keep the example loadable.
+    let file: profile::ProfileFile =
+        toml::from_str(include_str!("../../../packaging/profiles.toml")).unwrap();
+
+    assert!(file.power.auto_switch);
+    assert_eq!(file.power.ac, "平衡");
+    assert!(file.thermal.enabled);
+    assert_eq!(file.thermal.floor_khz, 2_800_000);
+    assert!(file.profile.contains_key("平衡"));
+    assert!(file.profile.contains_key("省电"));
+    assert_eq!(
+        file.profile["平衡"].cpu.as_ref().unwrap().max_khz,
+        Some(4_000_000)
+    );
+}
+
+#[test]
 fn auto_switch_defaults_on() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("profiles.toml");
