@@ -40,7 +40,11 @@ GUI 的「系统 → TLP 接管向导」提供同样的操作，通过守护进�
 2. 若 `/etc/loq-power/profiles.toml` 不存在，则从当前 TLP 配置导入
    `TLP-AC` / `TLP-BAT` 两套配置档，并把 `auto_switch` 设为 `true`。
    已存在时默认不覆盖（`--force` 可强制）。
-3. `systemctl stop` + `disable` `tlp.service` 和 `tlp-pd.service`。
+3. `systemctl stop` + `disable` + `mask` `tlp.service` 和 `tlp-pd.service`。
+   `mask` 是必需的：`tlp-pd` 提供 `net.hadess.PowerProfiles` /
+   `org.freedesktop.UPower.PowerProfiles` 的 D-Bus 激活，只 `disable`
+   时任何桌面组件请求这两个名字都可能把 `tlp-pd` 拉起来，而它的
+   `Conflicts=` 会顺手停掉 `loq-powerd`。
 4. `systemctl enable` + `start` `loq-powerd.service`。
 
 任何一步失败都会记录在报告的 `errors` 中；回滚记录在此之前已经写好，所以
@@ -49,7 +53,8 @@ GUI 的「系统 → TLP 接管向导」提供同样的操作，通过守护进�
 ## 回滚做了什么
 
 1. `stop` + `disable` `loq-powerd.service`。
-2. 按 `takeover.json` 恢复每个 TLP 单元的 `enabled` / `active` 状态。
+2. `unmask` 两个 TLP 单元，然后按 `takeover.json` 恢复它们的
+   `enabled` / `active` 状态。
 3. 恢复接管前的 `profiles.toml`；若该文件是接管时新建的，则删除。
 4. 删除 `takeover.json`。
 

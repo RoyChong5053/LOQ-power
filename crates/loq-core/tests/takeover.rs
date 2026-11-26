@@ -38,6 +38,7 @@ fn dry_run_writes_no_files_and_lists_every_step() {
     assert!(actions.iter().any(|action| action.starts_with("write ")));
     assert!(actions.contains(&"stop tlp.service"));
     assert!(actions.contains(&"disable tlp-pd.service"));
+    assert!(actions.contains(&"mask tlp-pd.service"));
     assert!(actions.contains(&"enable loq-powerd.service"));
 }
 

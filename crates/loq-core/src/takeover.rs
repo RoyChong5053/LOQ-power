@@ -235,6 +235,11 @@ pub fn takeover(fs: &Sysfs, dry_run: bool, import_profiles: bool, force: bool) -
     for unit in TLP_UNITS {
         let (stopped, detail) = run("systemctl", &["stop", unit], dry_run);
         let (disabled, detail2) = run("systemctl", &["disable", unit], dry_run);
+        // `disable` is not enough: `net.hadess.PowerProfiles` and
+        // `org.freedesktop.UPower.PowerProfiles` are D-Bus activated, so any
+        // desktop applet asking for them would start tlp-pd again and its
+        // `Conflicts=` would kill loq-powerd. Mask them until rollback.
+        let (masked, detail3) = run("systemctl", &["mask", unit], dry_run);
         report.steps.push(Step {
             action: format!("stop {unit}"),
             ok: stopped,
@@ -245,7 +250,12 @@ pub fn takeover(fs: &Sysfs, dry_run: bool, import_profiles: bool, force: bool) -
             ok: disabled,
             detail: detail2,
         });
-        if !stopped || !disabled {
+        report.steps.push(Step {
+            action: format!("mask {unit}"),
+            ok: masked,
+            detail: detail3,
+        });
+        if !stopped || !disabled || !masked {
             report
                 .errors
                 .push(format!("cannot hand over {unit}; TLP state was saved"));
@@ -324,6 +334,20 @@ fn restore_inner(dry_run: bool, stop_daemon: bool) -> Result<Report> {
         ok: true,
         detail,
     });
+
+    // Unmask before enabling: the takeover masks TLP so D-Bus activation
+    // cannot drag it back in.
+    for unit in TLP_UNITS {
+        let (unmasked, detail) = run("systemctl", &["unmask", unit], dry_run);
+        report.steps.push(Step {
+            action: format!("unmask {unit}"),
+            ok: unmasked,
+            detail,
+        });
+        if !unmasked {
+            report.errors.push(format!("cannot unmask {unit}"));
+        }
+    }
 
     if backup.tlp.is_empty() {
         for unit in TLP_UNITS {
