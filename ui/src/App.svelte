@@ -8,6 +8,7 @@
   interface ThermalState {
     enabled: boolean;
     governing: boolean;
+    target_c: number;
     temp_c: number | null;
     smoothed_c: number | null;
     index: number;
@@ -103,6 +104,7 @@
   let cpuDraft = $state<
     { governor: string; epp: string; maxMhz: number; boost: boolean } | null
   >(null);
+  let thermalTargetDraft = $state<number | null>(null);
 
   async function refresh(silent = false) {
     if (!silent) loading = true;
@@ -141,6 +143,7 @@
   async function loadDaemon() {
     try {
       daemon = await invoke<DaemonState | null>("get_daemon_state");
+      thermalTargetDraft = daemon?.thermal?.target_c ?? null;
     } catch (reason) {
       daemon = null;
       error = String(reason);
@@ -490,6 +493,35 @@
     await send({ battery: { charge_type: type } });
   }
 
+  // Thermal working-point target (°C). Kept within a sane range; the daemon
+  // persists it and re-anchors the governor, so this just nudges the draft.
+  const TARGET_MIN = 50;
+  const TARGET_MAX = 99;
+
+  async function applyThermalTarget() {
+    if (thermalTargetDraft === null || Number.isNaN(thermalTargetDraft)) return;
+    const target = Math.min(TARGET_MAX, Math.max(TARGET_MIN, Math.round(thermalTargetDraft)));
+    busy = true;
+    notice = "";
+    try {
+      const response = await invoke<{ ok: boolean; target_c: number }>(
+        "set_thermal_target",
+        { targetC: target },
+      );
+      if (response.ok) {
+        noticeKind = "ok";
+        notice = `温控目标已设为 ${number(target, 0)} °C。`;
+        thermalTargetDraft = target;
+        await loadDaemon();
+      }
+    } catch (reason) {
+      noticeKind = "error";
+      notice = String(reason);
+    } finally {
+      busy = false;
+    }
+  }
+
   function cpuMinMhz(): number {
     return Math.round((capabilities?.cpu.cpuinfo_min_khz ?? 400000) / 1000);
   }
@@ -674,6 +706,32 @@
                   : `性能模式 · 上限 ${number((daemon.thermal.cap_khz ?? 0) / 1000)} GHz`
                 : "loq-powerd 未运行"}
             </span>
+            {#if daemon?.thermal?.governing && thermalTargetDraft !== null}
+              <div class="target-row">
+                <span class="target-label">目标温度</span>
+                <input
+                  class="target-input"
+                  type="number"
+                  min={TARGET_MIN}
+                  max={TARGET_MAX}
+                  step="1"
+                  value={thermalTargetDraft}
+                  onchange={(event) =>
+                    (thermalTargetDraft = Number((event.target as HTMLInputElement).value))
+                  }
+                />
+                <span class="unit">°C</span>
+                <button
+                  class="primary"
+                  type="button"
+                  onclick={applyThermalTarget}
+                  disabled={busy}
+                >设定</button>
+              </div>
+              <span class="hint" style="margin-top: 4px;">
+                仅在平衡/强散热等受控模式下生效，范围 {TARGET_MIN}–{TARGET_MAX} °C。
+              </span>
+            {/if}
           </article>
           <article class="card">
             <span class="label">GPU</span>

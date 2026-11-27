@@ -500,6 +500,9 @@ impl PowerIface {
         {
             let mut state = self.state.write().unwrap_or_else(crate::lock::recover);
             state.profiles.thermal.target_c = target_c;
+            // Make the change visible in the snapshot right away; the thermal
+            // watch loop re-anchors the governor on its next tick.
+            state.thermal.target_c = target_c;
         }
 
         // Persist only the target key, so comments and other sections survive.

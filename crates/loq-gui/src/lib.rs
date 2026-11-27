@@ -123,6 +123,13 @@ async fn apply_profile(name: String, dry_run: bool) -> Result<serde_json::Value,
     call_json("ApplyProfile", &(name, dry_run)).await
 }
 
+/// Set the thermal working-point target (°C). The daemon persists it and the
+/// running governor re-anchors on its next sample.
+#[tauri::command]
+async fn set_thermal_target(target_c: f64) -> Result<serde_json::Value, String> {
+    call_json("SetThermalTarget", &(target_c,)).await
+}
+
 /// TLP hand-over status (includes the rollback record check).
 #[tauri::command]
 async fn get_takeover_status() -> Result<serde_json::Value, String> {
@@ -173,6 +180,7 @@ pub fn run() {
             apply_request,
             get_profiles,
             apply_profile,
+            set_thermal_target,
             get_power_saving,
             set_power_saving,
             get_takeover_status,
