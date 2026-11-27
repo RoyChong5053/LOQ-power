@@ -73,6 +73,9 @@ pub async fn watch(state: SharedState, conn: zbus::Connection) {
             let controller =
                 controller.get_or_insert_with(|| Controller::new(base, config.clone()));
             controller.set_base(base);
+            // Pick up a target the GUI changed while we were running: the
+            // freshly loaded config is compared against the live controller.
+            changed |= controller.set_target(config.target_c);
             if let Some(temp) = temp {
                 changed |= controller.tick(temp, now_ms());
             }
@@ -135,6 +138,7 @@ pub async fn watch(state: SharedState, conn: zbus::Connection) {
             state.thermal = ThermalStatus {
                 enabled: config.enabled,
                 governing,
+                target_c: config.target_c,
                 temp_c: temp,
                 smoothed_c: smoothed,
                 index,

@@ -478,11 +478,126 @@ impl PowerIface {
         Ok(format!("{{\"ok\":true,\"path\":\"{}\"}}", path.display()))
     }
 
+    /// Set the thermal working-point target (°C). The change is persisted and
+    /// the running governor picks it up on its next sample, shifting the band
+    /// that keeps the die near the target.
+    async fn set_thermal_target(
+        &self,
+        target_c: f64,
+        #[zbus(connection)] conn: &Connection,
+        #[zbus(header)] header: Header<'_>,
+    ) -> fdo::Result<String> {
+        authorize(conn, Some(&header), "org.loq.power.apply").await?;
+
+        const MIN_TARGET_C: f64 = 50.0;
+        const MAX_TARGET_C: f64 = 99.0;
+        if !(MIN_TARGET_C..=MAX_TARGET_C).contains(&target_c) {
+            return Err(fdo::Error::InvalidArgs(format!(
+                "目标温度 {target_c} °C 超出范围 [{MIN_TARGET_C}, {MAX_TARGET_C}] °C"
+            )));
+        }
+
+        {
+            let mut state = self.state.write().unwrap_or_else(crate::lock::recover);
+            state.profiles.thermal.target_c = target_c;
+        }
+
+        // Persist only the target key, so comments and other sections survive.
+        let path = crate::config_path();
+        let content = std::fs::read_to_string(&path).unwrap_or_default();
+        let updated =
+            set_thermal_target_in(&content, target_c).map_err(|error| {
+                fdo::Error::Failed(format!("写入配置失败: {error}"))
+            })?;
+        std::fs::write(&path, updated)
+            .map_err(|error| fdo::Error::Failed(format!("无法写入 {}: {error}", path.display())))?;
+
+        let _ = publish(conn, &self.state).await;
+        Ok(format!("{{\"ok\":true,\"target_c\":{target_c}}}"))
+    }
+
     #[zbus(signal)]
     async fn state_changed(
         emitter: &zbus::object_server::SignalEmitter<'_>,
         snapshot: String,
     ) -> zbus::Result<()>;
+}
+
+/// Rewrite `thermal.target_c` in place, preserving every other line, key and
+/// comment in the file. Creates a `[thermal]` section if the file has none.
+fn set_thermal_target_in(content: &str, target_c: f64) -> anyhow::Result<String> {
+    // Rust prints whole-number floats as "90"; a bare integer would not parse
+    // back into the `f64` `target_c` field, so force a decimal point.
+    let mut value = format!("{target_c}");
+    if !value.contains('.') && !value.contains('e') && !value.contains('E') {
+        value.push_str(".0");
+    }
+
+    let mut lines: Vec<String> = content.lines().map(String::from).collect();
+
+    // Locate the [thermal] header (may be absent).
+    let header = lines.iter().position(|l| {
+        let t = l.trim_start();
+        t == "[thermal]" || t.starts_with("[thermal].")
+    });
+
+    // Rewrite an existing target_c line inside [thermal].
+    let mut in_thermal = false;
+    for (i, line) in lines.iter_mut().enumerate() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with('[') {
+            in_thermal = header == Some(i);
+            continue;
+        }
+        if in_thermal && is_target_c_key(trimmed) {
+            *line = rewrite_target_line(line, &value);
+            return Ok(lines.join("\n"));
+        }
+    }
+
+    // No target_c present yet: add it under [thermal].
+    if let Some(idx) = header {
+        lines.insert(idx + 1, format!("target_c = {value}"));
+        return Ok(lines.join("\n"));
+    }
+
+    // No [thermal] section at all: create one above the existing content.
+    let mut out = String::from("[thermal]\ntarget_c = ");
+    out.push_str(&value);
+    out.push('\n');
+    if !content.is_empty() {
+        out.push('\n');
+        if !content.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(content);
+    }
+    Ok(out)
+}
+
+/// True when `trimmed` names the `target_c` key (not e.g. `target_cool`).
+fn is_target_c_key(trimmed: &str) -> bool {
+    const KEY: &str = "target_c";
+    trimmed == KEY || (trimmed.starts_with(KEY) && matches!(
+        trimmed[KEY.len()..].chars().next(),
+        Some(c) if c.is_ascii_whitespace() || c == '='
+    ))
+}
+
+/// Replace the value on a `target_c` line, keeping indentation and any trailing
+/// comment (and the line terminator) intact.
+fn rewrite_target_line(line: &str, value: &str) -> String {
+    let indent: String = line.chars().take_while(|c| c.is_whitespace()).collect();
+    let rest = &line[indent.len()..];
+    let after_key = &rest["target_c".len()..];
+    let eq = after_key
+        .find('=')
+        .expect("target_c line has no '='");
+    let before_eq = &after_key[..eq];
+    let after_eq = after_key[eq + 1..].trim_start();
+    let split = after_eq.find(char::is_whitespace).unwrap_or(after_eq.len());
+    let trailing_comment = &after_eq[split..];
+    format!("{indent}target_c{before_eq}= {value}{trailing_comment}")
 }
 
 pub struct PpdIface {
@@ -659,5 +774,59 @@ impl PpdIface {
 
         let _ = publish(conn, &self.state).await;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn thermal_target_edit_preserves_comments_and_other_keys() {
+        const EXAMPLE: &str = "# working point (shown in the UI)\n\
+[thermal]\n\
+enabled = true\n\
+target_c = 90        # keep the die near this\n\
+hot_c = 92\n\
+\n\
+[profile.\"平衡\"]\n\
+platform = \"balanced\"\n";
+        let out = set_thermal_target_in(EXAMPLE, 85.0).unwrap();
+
+        // Only the target line changed; every comment and key is intact.
+        assert!(out.contains("# working point (shown in the UI)"), "header comment dropped:\n{out}");
+        assert!(out.contains("# keep the die near this"), "inline comment dropped:\n{out}");
+        assert!(out.contains("hot_c = 92"), "other key changed:\n{out}");
+        assert!(out.contains("platform = \"balanced\""), "unrelated section changed:\n{out}");
+        assert!(out.contains("target_c = 85.0"), "target not rewritten:\n{out}");
+        assert!(!out.contains("target_c = 90 "), "old value still present:\n{out}");
+    }
+
+    #[test]
+    fn thermal_target_edit_creates_section_when_absent() {
+        // No [thermal] section here; the helper must add one.
+        const NO_THERMAL: &str = "# a minimal config without thermal\n\
+[power]\n\
+auto_switch = true\n";
+        let out = set_thermal_target_in(NO_THERMAL, 80.0).unwrap();
+        assert!(out.contains("[thermal]"), "missing section not created:\n{out}");
+        assert!(out.contains("target_c = 80.0"), "target not set:\n{out}");
+        assert!(out.contains("auto_switch = true"), "unrelated key dropped:\n{out}");
+    }
+
+    #[test]
+    fn thermal_target_adds_decimal_to_whole_numbers() {
+        // A bare integer would fail to parse back into the f64 field.
+        let out = set_thermal_target_in("[thermal]\ntarget_c = 90\n", 90.0).unwrap();
+        assert!(out.contains("target_c = 90.0"), "whole number not suffixed with .0:\n{out}");
+    }
+
+    #[test]
+    fn thermal_target_does_not_touch_similar_keys() {
+        // `target_cooling` must be left alone; only `target_c` is rewritten.
+        const CFG: &str = "[thermal]\ntarget_cooling = disabled\n";
+        let out = set_thermal_target_in(CFG, 75.0).unwrap();
+        assert!(out.contains("target_cooling = disabled"), "similar key altered:\n{out}");
+        assert!(out.contains("target_c = 75.0"), "target not set:\n{out}");
     }
 }

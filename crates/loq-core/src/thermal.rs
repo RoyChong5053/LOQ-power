@@ -138,6 +138,8 @@ pub struct ThermalStatus {
     pub enabled: bool,
     /// True when the governor is currently allowed to act (mode/AC checks).
     pub governing: bool,
+    /// The working-point target the band is centred on.
+    pub target_c: f64,
     /// Raw sensor reading.
     pub temp_c: Option<f64>,
     /// EMA used for the decisions.

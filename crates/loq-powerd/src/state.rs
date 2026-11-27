@@ -107,6 +107,7 @@ impl State {
             .or_else(|| cpu::detect(&fs).cpuinfo_max_khz);
         let thermal_status = ThermalStatus {
             enabled: profiles.thermal.enabled,
+            target_c: profiles.thermal.target_c,
             base_khz: thermal_base_khz,
             cap_khz: thermal_base_khz,
             ..Default::default()
