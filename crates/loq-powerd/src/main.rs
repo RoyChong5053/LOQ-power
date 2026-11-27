@@ -1,4 +1,5 @@
 mod interfaces;
+mod lock;
 mod polkit;
 mod state;
 mod thermal;

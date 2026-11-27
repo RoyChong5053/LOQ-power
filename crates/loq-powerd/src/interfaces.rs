@@ -74,7 +74,7 @@ async fn emit_ppd_properties(conn: &Connection, active: String) -> zbus::Result<
 
 pub(crate) async fn publish(conn: &Connection, state: &SharedState) -> zbus::Result<()> {
     let (snapshot, active, source, thermal) = {
-        let state = state.read().expect("state lock poisoned");
+        let state = state.read().unwrap_or_else(crate::lock::recover);
         (
             state.snapshot_json(),
             state.active_profile.clone(),
@@ -92,7 +92,7 @@ pub(crate) async fn publish(conn: &Connection, state: &SharedState) -> zbus::Res
 /// an explicit PPD selection changed it.
 fn apply_ppd_effective(state: &SharedState) -> Option<loq_core::ApplyResponse> {
     let (profile, current) = {
-        let state = state.read().expect("state lock poisoned");
+        let state = state.read().unwrap_or_else(crate::lock::recover);
         (state.ppd_active(), state.thermal_mode())
     };
     let target = ppd_to_thermal(&profile).unwrap_or("balanced");
@@ -107,13 +107,13 @@ fn apply_ppd_effective(state: &SharedState) -> Option<loq_core::ApplyResponse> {
     Some(
         state
             .read()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .apply_request(request),
     )
 }
 
 fn sync_ppd(state: &SharedState) {
-    state.write().expect("state lock poisoned").sync_ppd_base();
+    state.write().unwrap_or_else(crate::lock::recover).sync_ppd_base();
 }
 
 fn to_json<T: serde::Serialize>(value: &T) -> String {
@@ -133,7 +133,7 @@ impl PowerIface {
     fn active_profile(&self) -> String {
         self.state
             .read()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .active_profile
             .clone()
     }
@@ -143,7 +143,7 @@ impl PowerIface {
     fn power_source(&self) -> String {
         self.state
             .read()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .power_source
             .as_str()
             .to_string()
@@ -154,7 +154,7 @@ impl PowerIface {
     fn thermal_mode(&self) -> String {
         self.state
             .read()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .thermal_mode()
     }
 
@@ -167,7 +167,7 @@ impl PowerIface {
     fn get_state(&self) -> String {
         self.state
             .read()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .snapshot_json()
     }
 
@@ -189,13 +189,13 @@ impl PowerIface {
         }
 
         let (response, warnings) = {
-            let state = self.state.read().expect("state lock poisoned");
+            let state = self.state.read().unwrap_or_else(crate::lock::recover);
             state.apply_profile(&name, dry_run)
         };
 
         if response.ok && !dry_run {
             {
-                let mut state = self.state.write().expect("state lock poisoned");
+                let mut state = self.state.write().unwrap_or_else(crate::lock::recover);
                 state.active_profile = name;
             }
             sync_ppd(&self.state);
@@ -230,7 +230,7 @@ impl PowerIface {
         let response = self
             .state
             .read()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .apply_request(request);
 
         if response.ok && !dry_run {
@@ -256,7 +256,7 @@ impl PowerIface {
         let response = self
             .state
             .read()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .apply_request(request);
 
         if response.ok {
@@ -288,7 +288,7 @@ impl PowerIface {
         let response = self
             .state
             .read()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .apply_request(request);
 
         if response.ok {
@@ -316,7 +316,7 @@ impl PowerIface {
         let response = self
             .state
             .read()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .apply_request(request);
 
         if response.ok {
@@ -343,7 +343,7 @@ impl PowerIface {
         let response = self
             .state
             .read()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .apply_request(request);
 
         if response.ok && !dry_run {
@@ -355,7 +355,7 @@ impl PowerIface {
 
     /// Live state of the power-saving knobs absorbed from TLP.
     fn get_power_saving(&self) -> String {
-        let state = self.state.read().expect("state lock poisoned");
+        let state = self.state.read().unwrap_or_else(crate::lock::recover);
         to_json(&loq_core::powersave::detect(&state.fs))
     }
 
@@ -375,7 +375,7 @@ impl PowerIface {
         }
 
         let report = {
-            let state = self.state.read().expect("state lock poisoned");
+            let state = self.state.read().unwrap_or_else(crate::lock::recover);
             loq_core::powersave::apply(&state.fs, &settings, dry_run)
         };
 
@@ -392,7 +392,7 @@ impl PowerIface {
 
     /// Profile names and the AC/battery mapping.
     fn get_profiles(&self) -> String {
-        let state = self.state.read().expect("state lock poisoned");
+        let state = self.state.read().unwrap_or_else(crate::lock::recover);
         serde_json::json!({
             "names": state.profiles.names(),
             "active_profile": state.active_profile,
@@ -406,7 +406,7 @@ impl PowerIface {
     /// TLP hand-over status and rollback availability.
     fn get_takeover_status(&self) -> String {
         let status =
-            loq_core::takeover::status(&self.state.read().expect("state lock poisoned").fs);
+            loq_core::takeover::status(&self.state.read().unwrap_or_else(crate::lock::recover).fs);
         to_json(&status)
     }
 
@@ -428,7 +428,7 @@ impl PowerIface {
         .map_err(|error| fdo::Error::Failed(error.to_string()))?;
 
         {
-            let mut state = self.state.write().expect("state lock poisoned");
+            let mut state = self.state.write().unwrap_or_else(crate::lock::recover);
             state.standby = false;
         }
         let _ = publish(conn, &self.state).await;
@@ -471,7 +471,7 @@ impl PowerIface {
         let path = crate::config_path();
         let profiles = ProfileFile::load_or_builtin(&path);
         {
-            let mut state = self.state.write().expect("state lock poisoned");
+            let mut state = self.state.write().unwrap_or_else(crate::lock::recover);
             state.profiles = profiles;
         }
         let _ = publish(conn, &self.state).await;
@@ -495,7 +495,7 @@ pub struct PpdIface {
 impl PpdIface {
     #[zbus(property)]
     fn active_profile(&self) -> String {
-        self.state.read().expect("state lock poisoned").ppd_active()
+        self.state.read().unwrap_or_else(crate::lock::recover).ppd_active()
     }
 
     #[zbus(property)]
@@ -538,7 +538,7 @@ impl PpdIface {
     fn active_profile_holds(&self) -> Vec<HashMap<String, OwnedValue>> {
         self.state
             .read()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .holds
             .iter()
             .map(|hold| {
@@ -586,14 +586,14 @@ impl PpdIface {
         let response = self
             .state
             .read()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .apply_request(request);
 
         if !response.ok {
             return Err(fdo::Error::Failed(response.errors.join("; ")));
         }
 
-        self.state.write().expect("state lock poisoned").ppd_base = profile;
+        self.state.write().unwrap_or_else(crate::lock::recover).ppd_base = profile;
 
         let _ = publish(conn, &self.state).await;
         Ok(())
@@ -618,7 +618,7 @@ impl PpdIface {
         let cookie = self
             .state
             .write()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .hold_profile(&profile, &reason, &application_id);
 
         if let Some(response) = apply_ppd_effective(&self.state)
@@ -643,7 +643,7 @@ impl PpdIface {
         if !self
             .state
             .write()
-            .expect("state lock poisoned")
+            .unwrap_or_else(crate::lock::recover)
             .release_profile(cookie)
         {
             return Err(fdo::Error::InvalidArgs(format!(

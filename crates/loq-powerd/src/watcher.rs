@@ -8,7 +8,7 @@ use crate::state::{PowerSource, SharedState};
 /// Apply the profile mapped to `source` and report the result.
 fn switch_to(state: &SharedState, source: PowerSource) {
     let (profile_name, auto_switch, standby) = {
-        let state = state.read().expect("state lock poisoned");
+        let state = state.read().unwrap_or_else(crate::lock::recover);
         let power = &state.profiles.power;
         (
             match source {
@@ -30,7 +30,7 @@ fn switch_to(state: &SharedState, source: PowerSource) {
     }
 
     let (response, warnings) = {
-        let state = state.read().expect("state lock poisoned");
+        let state = state.read().unwrap_or_else(crate::lock::recover);
         state.apply_profile(&profile_name, false)
     };
     for warning in warnings {
@@ -38,7 +38,7 @@ fn switch_to(state: &SharedState, source: PowerSource) {
     }
 
     if response.ok {
-        state.write().expect("state lock poisoned").active_profile = profile_name.clone();
+        state.write().unwrap_or_else(crate::lock::recover).active_profile = profile_name.clone();
         tracing::info!(profile = %profile_name, "automatic profile applied");
     } else {
         tracing::error!(
@@ -93,7 +93,7 @@ pub async fn watch_resume(state: SharedState, conn: zbus::Connection) {
         tokio::time::sleep(Duration::from_secs(2)).await;
 
         let (profile, source, standby) = {
-            let state = state.read().expect("state lock poisoned");
+            let state = state.read().unwrap_or_else(crate::lock::recover);
             (
                 state.active_profile.clone(),
                 state.power_source,
@@ -106,7 +106,7 @@ pub async fn watch_resume(state: SharedState, conn: zbus::Connection) {
         }
         if !profile.is_empty() {
             let (response, warnings) = {
-                let state = state.read().expect("state lock poisoned");
+                let state = state.read().unwrap_or_else(crate::lock::recover);
                 state.apply_profile(&profile, false)
             };
             for warning in warnings {
@@ -133,7 +133,7 @@ pub async fn watch_resume(state: SharedState, conn: zbus::Connection) {
 /// and a 3 second latency is irrelevant for AC/battery switching.
 pub async fn watch(state: SharedState, conn: zbus::Connection) {
     let mut last = {
-        let state = state.read().expect("state lock poisoned");
+        let state = state.read().unwrap_or_else(crate::lock::recover);
         let source = PowerSource::detect(&state.fs);
         let auto = state.profiles.power.auto_switch;
         (source, auto)
@@ -147,7 +147,7 @@ pub async fn watch(state: SharedState, conn: zbus::Connection) {
             tracing::warn!("cannot publish startup state: {error}");
         }
     }
-    if state.read().expect("state lock poisoned").standby {
+    if state.read().unwrap_or_else(crate::lock::recover).standby {
         tracing::warn!(
             "TLP is still active; automatic profile switching is suspended until the takeover wizard runs"
         );
@@ -156,14 +156,14 @@ pub async fn watch(state: SharedState, conn: zbus::Connection) {
     loop {
         tokio::time::sleep(Duration::from_secs(3)).await;
 
-        let current = PowerSource::detect(&state.read().expect("state lock poisoned").fs);
+        let current = PowerSource::detect(&state.read().unwrap_or_else(crate::lock::recover).fs);
         if current == last.0 {
             continue;
         }
         last.0 = current;
 
         {
-            let mut state = state.write().expect("state lock poisoned");
+            let mut state = state.write().unwrap_or_else(crate::lock::recover);
             state.power_source = current;
         }
 

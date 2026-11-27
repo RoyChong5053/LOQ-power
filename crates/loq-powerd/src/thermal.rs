@@ -46,7 +46,7 @@ pub async fn watch(state: SharedState, conn: zbus::Connection) {
         tokio::time::sleep(SAMPLE_INTERVAL).await;
 
         let (config, mode, standby, source, base, temp) = {
-            let state = state.read().expect("state lock poisoned");
+            let state = state.read().unwrap_or_else(crate::lock::recover);
             (
                 state.profiles.thermal.clone(),
                 state.thermal_mode(),
@@ -87,7 +87,7 @@ pub async fn watch(state: SharedState, conn: zbus::Connection) {
             // We lowered the ceiling during an earlier hot period; give the
             // full hardware range back to the EC instead of the profile cap.
             let hardware_max = {
-                let state = state.read().expect("state lock poisoned");
+                let state = state.read().unwrap_or_else(crate::lock::recover);
                 state
                     .fs
                     .read_u64("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq")
@@ -100,7 +100,7 @@ pub async fn watch(state: SharedState, conn: zbus::Connection) {
         };
 
         let actual = {
-            let state = state.read().expect("state lock poisoned");
+            let state = state.read().unwrap_or_else(crate::lock::recover);
             state.fs.read_u64(SCALING_MAX)
         };
 
@@ -116,7 +116,7 @@ pub async fn watch(state: SharedState, conn: zbus::Connection) {
             };
             let response = state
                 .read()
-                .expect("state lock poisoned")
+                .unwrap_or_else(crate::lock::recover)
                 .apply_request(request);
             if !response.ok {
                 tracing::warn!(
@@ -131,7 +131,7 @@ pub async fn watch(state: SharedState, conn: zbus::Connection) {
         let smoothed = controller.as_ref().and_then(Controller::smoothed);
 
         {
-            let mut state = state.write().expect("state lock poisoned");
+            let mut state = state.write().unwrap_or_else(crate::lock::recover);
             state.thermal = ThermalStatus {
                 enabled: config.enabled,
                 governing,
