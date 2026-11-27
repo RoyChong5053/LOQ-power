@@ -150,11 +150,27 @@ pub fn apply(fs: &Sysfs, request: &ApplyRequest) -> ApplyResponse {
             })
             .unwrap_or(false);
 
-        if unchanged {
+        if unchanged && !battery_request.force.unwrap_or(false) {
             response.skipped.push(format!(
                 "charge_type already {}",
                 battery_request.charge_type
             ));
+        } else if unchanged {
+            // The reported value already matches, but ideapad/lenovo_wmi
+            // firmware can stop enforcing the limit in that state (the write
+            // is not re-latched and the battery floats to 100%): re-run the
+            // set with a toggle so the EC re-attaches the limit
+            // (TLP issue #886).
+            record(
+                &mut response,
+                battery::set_charge_type_resync(
+                    fs,
+                    &name,
+                    &battery_request.charge_type,
+                    request.dry_run,
+                ),
+                "battery.charge_type.resync",
+            );
         } else {
             record(
                 &mut response,
@@ -233,4 +249,98 @@ pub fn apply(fs: &Sysfs, request: &ApplyRequest) -> ApplyResponse {
 
     response.ok = response.errors.is_empty();
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::request::BatteryRequest;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    fn unique_root() -> PathBuf {
+        static COUNTER: AtomicU32 = AtomicU32::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "loq-apply-test-{pid}-{n}-{nanos}",
+            pid = std::process::id(),
+        ));
+        fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    fn battery_fs(charge_types: &str) -> Sysfs {
+        let root = unique_root();
+        let pairs = [
+            ("sys/class/power_supply/BAT1/type", "Battery"),
+            ("sys/class/power_supply/BAT1/status", "Charging"),
+            ("sys/class/power_supply/BAT1/charge_types", charge_types),
+        ];
+        for (relative, contents) in pairs {
+            let path = root.join(relative);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).unwrap();
+            }
+            fs::write(path, contents).unwrap();
+        }
+        Sysfs::with_root(root)
+    }
+
+    fn battery_request(force: bool, charge_type: &str) -> ApplyRequest {
+        ApplyRequest {
+            battery: Some(BatteryRequest {
+                name: None,
+                charge_type: charge_type.to_string(),
+                force: if force { Some(true) } else { None },
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn skips_when_charge_matches_and_not_forced() {
+        let fs = battery_fs("Fast [Standard] Long_Life");
+        let response = apply(&fs, &battery_request(false, "Standard"));
+        assert!(response.skipped.iter().any(|note| note.contains("already Standard")));
+        assert!(response.writes.is_empty());
+    }
+
+    #[test]
+    fn writes_when_charge_differs() {
+        let fs = battery_fs("Fast [Standard] Long_Life");
+        let response = apply(&fs, &battery_request(false, "Long_Life"));
+        assert!(response.ok);
+        assert!(response
+            .writes
+            .iter()
+            .any(|write| write.target.ends_with("charge_types")));
+    }
+
+    #[test]
+    fn resyncs_when_charge_matches_and_forced() {
+        let fs = battery_fs("Fast [Standard] Long_Life");
+        let response = apply(&fs, &battery_request(true, "Standard"));
+        assert!(response.ok);
+        // No "already ... " skip, and a charge write really happened.
+        assert!(
+            !response
+                .skipped
+                .iter()
+                .any(|note| note.contains("already Standard"))
+        );
+        assert!(response
+            .writes
+            .iter()
+            .any(|write| write.target.ends_with("charge_types")));
+        // Final write landed on the requested type.
+        assert_eq!(
+            fs.read("sys/class/power_supply/BAT1/charge_types").unwrap(),
+            "Standard"
+        );
+    }
 }

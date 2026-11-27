@@ -40,6 +40,17 @@ pub struct BatteryRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub charge_type: String,
+    /// Force the firmware to re-assert the charge limit even when the
+    /// reported charge type already matches.
+    ///
+    /// ideapad / lenovo_wmi firmware can stop enforcing the limit when a
+    /// charge type is written that equals the currently reported value (the
+    /// value is not re-latched), so the battery floats to 100% despite
+    /// `charge set Standard`. The fix is to toggle to a different type first
+    /// so the EC re-latches (see TLP issue #886). The daemon and `profile
+    /// apply` set this; the CLI enables it with `charge set <type> --force`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub force: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

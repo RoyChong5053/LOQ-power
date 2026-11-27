@@ -72,6 +72,7 @@ fn applies_ec_then_switches_to_target_mode() {
         battery: Some(BatteryRequest {
             name: None,
             charge_type: "Long_Life".to_string(),
+            force: None,
         }),
         ideapad: Some(IdeapadRequest {
             fan_mode: Some(1),
@@ -155,6 +156,7 @@ fn skips_values_that_already_match() {
         battery: Some(BatteryRequest {
             name: Some("BAT1".to_string()),
             charge_type: "Standard".to_string(),
+            force: None,
         }),
         ..Default::default()
     };
@@ -164,6 +166,44 @@ fn skips_values_that_already_match() {
     assert!(response.writes.is_empty());
     assert_eq!(response.skipped.len(), 2);
     assert_eq!(read(root, &format!("{GAMEZONE}/profile")), "balanced");
+}
+
+#[test]
+fn force_reasserts_a_matching_charge_type() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fixture(root);
+    let sysfs = Sysfs::with_root(root);
+
+    // charge_types reports Standard as active, so an unforced set is skipped;
+    // but the ideapad/lenovo_wmi firmware can silently drop the limit in that
+    // state, so a forced set must re-run the write (TLP issue #886).
+    let request = ApplyRequest {
+        battery: Some(BatteryRequest {
+            name: Some("BAT1".to_string()),
+            charge_type: "Standard".to_string(),
+            force: Some(true),
+        }),
+        ..Default::default()
+    };
+
+    let response = apply::apply(&sysfs, &request);
+    assert!(response.ok, "errors: {:?}", response.errors);
+    assert!(
+        response
+            .writes
+            .iter()
+            .any(|write| write.target.ends_with("charge_types")),
+        "expected a charge_types write, got: {response:?}"
+    );
+    assert!(
+        !response
+            .skipped
+            .iter()
+            .any(|note| note.contains("already Standard")),
+        "should not skip a forced re-assert"
+    );
+    assert_eq!(read(root, "/sys/class/power_supply/BAT1/charge_types"), "Standard");
 }
 
 #[test]
@@ -178,6 +218,7 @@ fn unknown_ec_attribute_is_reported_without_blocking_others() {
         battery: Some(BatteryRequest {
             name: None,
             charge_type: "Fast".to_string(),
+            force: None,
         }),
         ..Default::default()
     };

@@ -125,7 +125,13 @@ enum PlatformCommand {
 #[derive(Debug, Subcommand)]
 enum ChargeCommand {
     Get,
-    Set { charge_type: String },
+    Set {
+        charge_type: String,
+        /// Re-assert the limit even when it already matches (re-syncs an EC
+        /// that silently stopped enforcing it; TLP issue #886).
+        #[arg(long)]
+        force: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -406,11 +412,12 @@ fn handle_charge(command: ChargeCommand, json: bool, dry_run: bool) -> Result<()
                 );
             }
         }
-        ChargeCommand::Set { charge_type } => {
+        ChargeCommand::Set { charge_type, force } => {
             let request = ApplyRequest {
                 battery: Some(BatteryRequest {
                     name: None,
                     charge_type,
+                    force: if force { Some(true) } else { None },
                 }),
                 dry_run,
                 ..Default::default()

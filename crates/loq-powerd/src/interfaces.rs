@@ -279,6 +279,9 @@ impl PowerIface {
             battery: Some(BatteryRequest {
                 name: None,
                 charge_type,
+                // Re-assert the limit: matching values are not re-latched by
+                // the ideapad/lenovo_wmi firmware (TLP issue #886).
+                force: Some(true),
             }),
             ..Default::default()
         };

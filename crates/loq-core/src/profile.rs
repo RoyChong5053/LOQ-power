@@ -398,6 +398,10 @@ pub fn resolve(fs: &Sysfs, profile: &Profile) -> Resolved {
         request.battery = Some(BatteryRequest {
             name: battery::primary(fs).map(|battery| battery.name),
             charge_type: charge_type.clone(),
+            // Re-assert the limit on every apply: the ideapad/lenovo_wmi
+            // firmware can silently stop enforcing a charge limit, so a
+            // matching value must be re-latched (TLP issue #886).
+            force: Some(true),
         });
     }
 
