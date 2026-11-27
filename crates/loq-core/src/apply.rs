@@ -134,21 +134,22 @@ pub fn apply(fs: &Sysfs, request: &ApplyRequest) -> ApplyResponse {
 
     // 3. Battery charge type.
     if let Some(battery_request) = &request.battery {
+        let battery = battery::primary(fs);
         let name = battery_request
             .name
             .clone()
-            .or_else(|| battery::primary(fs).map(|battery| battery.name))
+            .or_else(|| battery.as_ref().map(|battery| battery.name.clone()))
             .unwrap_or_else(|| "BAT1".to_string());
 
-        let unchanged = battery::primary(fs)
-            .map(|battery| {
-                battery
-                    .charge_type
-                    .as_deref()
-                    .map(|current| current.eq_ignore_ascii_case(&battery_request.charge_type))
-                    .unwrap_or(false)
-            })
-            .unwrap_or(false);
+        // Read the limit once against the very battery we report, so the
+        // name used for the write and the "unchanged" comparison can never
+        // be computed from two different sysfs reads.
+        let unchanged = battery
+            .as_ref()
+            .and_then(|battery| battery.charge_type.as_deref())
+            .is_some_and(|current| {
+                current.eq_ignore_ascii_case(&battery_request.charge_type)
+            });
 
         if unchanged && !battery_request.force.unwrap_or(false) {
             response.skipped.push(format!(
