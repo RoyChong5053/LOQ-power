@@ -1,0 +1,64 @@
+# cargo-deny configuration.
+# See https://docs.cargo-deny.org/references/deny-configuration.html
+#
+# The daemon runs with root privileges and ships Linux packages, so the check
+# is scoped to the target we actually ship for. This keeps the dependency graph
+# honest (no apple/windows-only crates such as `r-efi`/`windows-*`) and lets us
+# enforce that everything in that graph carries a permissive licence.
+
+[graph]
+# Only lint the targets we build and ship.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+]
+all-features = false
+no-default-features = false
+
+[output]
+feature-depth = 1
+
+# Advisories are always evaluated by cargo-deny. After bumping `cookie` to
+# 0.18.3 (fixes the forked-runtime nonce reuse) the tree is clean; add entries
+# here (with a reason) if a new advisory is found that does not apply to a
+# desktop daemon.
+[advisories]
+ignore = [
+    # e.g. "RUSTSEC-2024-XXXX"  # crate@version — reason here
+]
+
+[licenses]
+# Permissive licences that are acceptable in the dependency graph. New
+# dependencies carrying a licence outside this set will fail the check so a
+# human reviews it.
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Zlib",
+    "MPL-2.0",
+    "ISC",
+    "Unicode-3.0",
+    "CC0-1.0",
+    "OpenSSL",
+]
+confidence-threshold = 0.8
+
+# Do not ask for the private metadata of crates that are only dev/build tools.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+highlight = "all"
+workspace-default-features = "allow"
+external-default-features = "allow"
+
+[sources]
+unknown-registry = "warn"
+unknown-git = "warn"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

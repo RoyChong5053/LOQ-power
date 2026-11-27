@@ -56,3 +56,18 @@ jobs:
 
       - name: Build
         run: bun run build
+
+  deny:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install cargo-deny (pinned to match deny.toml schema)
+        run: cargo install cargo-deny --version 0.22.1 --locked
+
+      - name: Run cargo-deny
+        run: cargo deny check
