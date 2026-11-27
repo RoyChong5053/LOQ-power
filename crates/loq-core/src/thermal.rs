@@ -18,6 +18,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::sysfs::Sysfs;
 
+/// Width of the band the governor oscillates around `target_c` to keep the
+/// die near it. The three offsets are constants so the default config and the
+/// derived band (see [`derive_band`]) can never drift apart.
+const HOT_OFFSET: f64 = 2.0;
+const RECOVER_OFFSET: f64 = -4.0;
+const COOL_OFFSET: f64 = -10.0;
+
 /// Which thermal modes the governor is allowed to touch.
 ///
 /// `performance` and `max-power` are explicitly handed back to the EC: the
@@ -31,8 +38,9 @@ pub fn governs_mode(mode: &str) -> bool {
 pub struct ThermalConfig {
     /// Master switch. Enabled by default: normal mode is the controlled one.
     pub enabled: bool,
-    /// Nominal working point, shown in the UI. The control thresholds below
-    /// define the actual behaviour.
+    /// Nominal working point the governor targets: the die is held near this.
+    /// The control band below it is derived from the target (`hot_c`,
+    /// `recover_c`, `cool_c`), so moving the target shifts the whole band.
     pub target_c: f64,
     /// Start stepping down when the smoothed temperature stays above this.
     pub hot_c: f64,
@@ -94,6 +102,17 @@ pub fn ladder(base_khz: u64, floor_khz: u64, step_khz: u64) -> Vec<u64> {
     rungs
 }
 
+/// Recompute the control band from the working-point `target_c`.
+///
+/// The governor limit-cycles between `hot_c` (top) and `recover_c` (bottom)
+/// with the full release at `cool_c`, all anchored to `target_c`. Deriving
+/// them keeps a single knob (`target_c`) enough to retune the whole band.
+fn derive_band(config: &mut ThermalConfig) {
+    config.hot_c = config.target_c + HOT_OFFSET;
+    config.recover_c = config.target_c + RECOVER_OFFSET;
+    config.cool_c = config.target_c + COOL_OFFSET;
+}
+
 /// Read the CPU die temperature in °C.
 ///
 /// `k10temp` exposes Tctl as `temp1_input` on this machine; `acpitz` is only a
@@ -146,7 +165,9 @@ pub struct Controller {
 }
 
 impl Controller {
-    pub fn new(base_khz: u64, config: ThermalConfig) -> Self {
+    pub fn new(base_khz: u64, mut config: ThermalConfig) -> Self {
+        // The target is the setpoint; the band is derived from it.
+        derive_band(&mut config);
         let rungs = ladder(base_khz, config.floor_khz, config.step_khz);
         Self {
             config,
@@ -163,6 +184,11 @@ impl Controller {
 
     pub fn config(&self) -> &ThermalConfig {
         &self.config
+    }
+
+    /// Working-point target the band is centred on.
+    pub fn target_c(&self) -> f64 {
+        self.config.target_c
     }
 
     pub fn base_khz(&self) -> u64 {
@@ -194,6 +220,21 @@ impl Controller {
         self.base_khz = base_khz;
         self.config.floor_khz = self.config.floor_khz.min(base_khz);
         self.rungs = ladder(base_khz, self.config.floor_khz, self.config.step_khz);
+        self.index = 0;
+        self.reset_timers();
+        true
+    }
+
+    /// Repoint the working band at `target`, keeping its width fixed. Any
+    /// in-flight rung is released because it was derived from the old target,
+    /// so the cap re-anchors at the profile ceiling immediately. Returns true
+    /// only when the target actually moved.
+    pub fn set_target(&mut self, target: f64) -> bool {
+        if (target - self.config.target_c).abs() <= 0.01 {
+            return false;
+        }
+        self.config.target_c = target;
+        derive_band(&mut self.config);
         self.index = 0;
         self.reset_timers();
         true
@@ -370,5 +411,49 @@ mod tests {
         assert_eq!(controller.index(), 0);
         assert_eq!(controller.cap_khz(), 2_800_000);
         assert_eq!(controller.rungs(), [2_800_000]);
+    }
+
+    #[test]
+    fn band_tracks_target() {
+        let mut cfg = ThermalConfig::default();
+        assert_eq!(cfg.target_c, 90.0);
+        // Default already equals the derived band.
+        assert_eq!(cfg.hot_c, 92.0);
+        assert_eq!(cfg.recover_c, 86.0);
+        assert_eq!(cfg.cool_c, 80.0);
+
+        cfg.target_c = 80.0;
+        derive_band(&mut cfg);
+        assert_eq!(cfg.hot_c, 82.0);
+        assert_eq!(cfg.recover_c, 76.0);
+        assert_eq!(cfg.cool_c, 70.0);
+    }
+
+    #[test]
+    fn set_target_shifts_band_and_anchors() {
+        let mut controller = controller();
+        assert_eq!(controller.target_c(), 90.0);
+
+        // No-op when the target has not moved.
+        assert!(!controller.set_target(90.0));
+        assert_eq!(controller.config().hot_c, 92.0);
+
+        // Lower the target: the whole band follows.
+        assert!(controller.set_target(85.0));
+        assert_eq!(controller.target_c(), 85.0);
+        assert_eq!(controller.config().hot_c, 87.0);
+        assert_eq!(controller.config().recover_c, 81.0);
+        assert_eq!(controller.config().cool_c, 75.0);
+
+        // The new target now drives the loop: 89 °C is above the 87 °C ceiling.
+        feed(&mut controller, 89.0, 0, 30_000);
+        assert_eq!(controller.index(), 1);
+        assert_eq!(controller.cap_khz(), 3_800_000);
+
+        // Raise it back; the band returns to the defaults.
+        assert!(controller.set_target(90.0));
+        assert_eq!(controller.config().hot_c, 92.0);
+        assert_eq!(controller.config().recover_c, 86.0);
+        assert_eq!(controller.index(), 0);
     }
 }
