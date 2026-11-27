@@ -220,3 +220,72 @@ impl State {
 
 /// Convenience alias used by the interfaces.
 pub type SharedState = std::sync::Arc<RwLock<State>>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A `State` backed by an empty sysfs: nothing is discoverable, so
+    /// `thermal_mode()` resolves to `unknown` and the platform/PPD mapping is
+    /// exercised without touching real hardware.
+    fn stub_state() -> State {
+        let root = std::env::temp_dir().join(format!(
+            "loq-powerd-state-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::create_dir_all(&root);
+        State::new(Sysfs::with_root(root), ProfileFile::builtin())
+    }
+
+    #[test]
+    fn ppd_round_trip_is_consistent() {
+        // The two converters must agree on the mapping the GUI and PPD clients
+        // rely on; a break here would desync the reported and effective modes.
+        // `custom` deliberately excluded: it is reported as `balanced` (PPD has
+        // no custom slot), so it only round-trips through `balanced`.
+        for thermal in ["low-power", "balanced", "performance"] {
+            let ppd = thermal_to_ppd(thermal);
+            let back = ppd_to_thermal(ppd).unwrap_or("matched");
+            assert_eq!(
+                thermal, back,
+                "thermal {thermal} -> ppd {ppd} -> {back} mismatch"
+            );
+        }
+        // An unknown thermal mode collapses to balanced, never panics.
+        assert_eq!(thermal_to_ppd("nope"), "balanced");
+    }
+
+    #[test]
+    fn ppd_active_uses_holds_by_priority() {
+        let mut state = stub_state();
+        state.ppd_base = "power-saver".to_string();
+        assert_eq!(state.ppd_active(), "power-saver");
+
+        // A hold only overrides the base when its rank is higher
+        // (performance > balanced > power-saver); it can only push UP.
+        let balanced = state.hold_profile("balanced", "test", "test");
+        assert_eq!(state.ppd_active(), "balanced");
+
+        let perf = state.hold_profile("performance", "test", "test");
+        assert_eq!(state.ppd_active(), "performance");
+
+        // Releasing the winning hold falls back to the next highest rank.
+        assert!(state.release_profile(perf));
+        assert_eq!(state.ppd_active(), "balanced");
+        assert!(state.release_profile(balanced));
+        assert_eq!(state.ppd_active(), "power-saver");
+        assert!(!state.release_profile(perf));
+    }
+
+    #[test]
+    fn sync_ppd_base_tracks_current_mode() {
+        let mut state = stub_state();
+        // Empty sysfs -> platform unknown -> collapses to `balanced`.
+        state.sync_ppd_base();
+        assert_eq!(state.ppd_base, "balanced");
+    }
+}
