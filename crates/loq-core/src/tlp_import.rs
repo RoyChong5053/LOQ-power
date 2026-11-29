@@ -129,7 +129,7 @@ fn build_profile(
     }
 
     let profile = Profile {
-        platform,
+        thermal_mode: platform,
         ec: BTreeMap::new(),
         cpu: Some(CpuRequest {
             governor,

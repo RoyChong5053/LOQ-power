@@ -72,21 +72,29 @@ pub fn is_custom(fs: &Sysfs) -> bool {
 pub const CUSTOM_FAN_BASIS: &str = "balanced";
 
 /// Switch the thermal mode through the gamezone interface.
-pub fn set_profile(fs: &Sysfs, profile: &str, dry_run: bool) -> Result<WriteReport> {
+///
+/// Renamed conceptually from `set_profile`: this sets the thermal/platform
+/// *mode*, not a whole LOQ Power profile. The old name remains as an alias.
+pub fn set_thermal_mode(fs: &Sysfs, mode: &str, dry_run: bool) -> Result<WriteReport> {
     let info = detect(fs);
     let path = info
         .gamezone_profile
         .as_deref()
         .ok_or_else(|| Error::NotFound("gamezone platform profile".to_string()))?;
 
-    if !info.choices.is_empty() && !info.choices.iter().any(|choice| choice == profile) {
+    if !info.choices.is_empty() && !info.choices.iter().any(|choice| choice == mode) {
         return Err(Error::InvalidValue(format!(
-            "unknown thermal mode {profile}; expected one of {}",
+            "unknown thermal mode {mode}; expected one of {}",
             info.choices.join(", ")
         )));
     }
 
-    write::write_verified(fs, path, profile, dry_run, write::exact)
+    write::write_verified(fs, path, mode, dry_run, write::exact)
+}
+
+/// Backward-compatible alias for [`set_thermal_mode`].
+pub fn set_profile(fs: &Sysfs, profile: &str, dry_run: bool) -> Result<WriteReport> {
+    set_thermal_mode(fs, profile, dry_run)
 }
 
 /// Enter CUSTOM mode with a balanced fan basis, unless already there.
@@ -98,8 +106,8 @@ pub fn ensure_custom(fs: &Sysfs, dry_run: bool) -> Result<Vec<WriteReport>> {
         return Ok(Vec::new());
     }
 
-    let mut reports = vec![set_profile(fs, CUSTOM_FAN_BASIS, dry_run)?];
-    reports.push(set_profile(fs, "custom", dry_run)?);
+    let mut reports = vec![set_thermal_mode(fs, CUSTOM_FAN_BASIS, dry_run)?];
+    reports.push(set_thermal_mode(fs, "custom", dry_run)?);
 
     if !dry_run && !is_custom(fs) {
         return Err(Error::Other(

@@ -40,7 +40,7 @@ export const S = {
     balanced: "Balanced",
     performance: "Performance",
     "max-power": "Max Power",
-    custom: "Custom",
+    custom: "Custom (EC-writable)",
   } as Record<string, string>,
 
   profile: {
@@ -53,6 +53,8 @@ export const S = {
     Balanced: "Balanced",
     Performance: "Performance",
     Custom: "Custom",
+    "Max Power": "Max Power",
+    "极速": "Max Power",
   } as Record<string, string>,
 
   // Battery charge type (kernel token -> label)

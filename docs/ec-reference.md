@@ -37,6 +37,14 @@ Laptop）上实际可用的接口，数值来自 `loq-power probe --json`。
 
 可选值：`low-power`、`balanced`、`performance`、`max-power`、`custom`。
 
+**Profile vs thermal mode:** LOQ Power 的 `Profile` 是一键整套预设；`thermal_mode`（旧
+`platform`）只是其中一个字段。GUI 已把 profile 选择 + thermal mode + EC 改成一个
+`Power Profile` 面板；`applyProfile` 是主入口。内置 `Custom` profile = `custom`
+thermal mode（EC 可写态）；`Max Power` profile = `max-power`. profile 不再写
+`ideapad.fan_mode`；风扇跟随 EC / thermal mode. 手动改 EC/CPU/电池/省电会标
+`modified`;`apply::apply` 仍对 EC 做 `balanced→custom→restore`，adaptive CPU cap
+在 `performance`/`max-power` 关闭. TOML 读 `platform = "..."` 旧键 + `thermal_mode`.
+
 | 值 | 含义 | 备注 |
 |---|---|---|
 | `low-power` | 静音 | EC 写入不可用 |

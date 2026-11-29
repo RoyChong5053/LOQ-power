@@ -580,7 +580,7 @@ fn handle_profile(command: ProfileCommand, json: bool, dry_run: bool) -> Result<
                     println!(
                         "  {:<10} platform={} ec={} cpu={}",
                         name,
-                        profile.platform.as_deref().unwrap_or("-"),
+                        profile.thermal_mode.as_deref().unwrap_or("-"),
                         profile.ec.len(),
                         profile
                             .cpu

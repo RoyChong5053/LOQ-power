@@ -57,7 +57,7 @@ fn imports_tlp_settings_into_ac_and_battery_profiles() {
     assert!(profiles.power.auto_switch);
 
     let ac = &profiles.profile["TLP-AC"];
-    assert_eq!(ac.platform.as_deref(), Some("balanced"));
+    assert_eq!(ac.thermal_mode.as_deref(), Some("balanced"));
     let ac_cpu = ac.cpu.as_ref().unwrap();
     assert_eq!(ac_cpu.governor.as_deref(), Some("performance"));
     assert_eq!(ac_cpu.epp.as_deref(), Some("performance"));
@@ -83,7 +83,7 @@ fn imports_tlp_settings_into_ac_and_battery_profiles() {
     let battery_saving = battery.power_saving.as_ref().unwrap();
     assert_eq!(battery_saving.pcie_aspm.as_deref(), Some("powersupersave"));
     assert_eq!(battery_saving.audio_power_save, Some(true));
-    assert_eq!(battery.platform.as_deref(), Some("low-power"));
+    assert_eq!(battery.thermal_mode.as_deref(), Some("low-power"));
 }
 
 #[test]

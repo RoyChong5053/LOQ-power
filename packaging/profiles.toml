@@ -6,6 +6,10 @@
 #
 # Every value is clamped against the live hardware ranges before it is
 # written, so a profile copied from another laptop cannot break this one.
+#
+# `thermal_mode` is the profile's thermal/platform mode. Legacy configs using
+# `platform = "..."` are still read; saving writes `thermal_mode`.
+# Profiles no longer set `ideapad.fan_mode`; fans follow the EC / thermal mode.
 
 [power]
 # Apply the mapped profile whenever the AC adapter is plugged or unplugged.
@@ -34,7 +38,7 @@ emergency_secs = 10  # rung interval while above emergency_c
 ac_only = false
 
 [profile."省电"]
-platform = "low-power"
+thermal_mode = "low-power"
 battery_charge_type = "Long_Life"
 
 [profile."省电".ec]
@@ -56,8 +60,6 @@ min_khz = 411000
 max_khz = 2800000
 boost = true
 
-[profile."省电".ideapad]
-fan_mode = 0
 
 [profile."省电".power_saving]
 wifi_power_save = true
@@ -70,7 +72,7 @@ nvme_runtime_pm = "auto"
 audio_power_save = true
 
 [profile."平衡"]
-platform = "balanced"
+thermal_mode = "balanced"
 battery_charge_type = "Standard"
 
 [profile."平衡".ec]
@@ -92,8 +94,6 @@ min_khz = 1800000
 max_khz = 4000000
 boost = true
 
-[profile."平衡".ideapad]
-fan_mode = 1
 
 [profile."平衡".power_saving]
 wifi_power_save = false
@@ -104,7 +104,7 @@ nvme_runtime_pm = "auto"
 audio_power_save = false
 
 [profile."性能"]
-platform = "performance"
+thermal_mode = "performance"
 battery_charge_type = "Fast"
 
 [profile."性能".ec]
@@ -126,8 +126,6 @@ min_khz = 1800000
 max_khz = 4553000
 boost = true
 
-[profile."性能".ideapad]
-fan_mode = 4
 
 [profile."性能".power_saving]
 wifi_power_save = false
@@ -141,7 +139,7 @@ audio_power_save = false
 # mode in `custom`, which is why the built-in profiles write EC limits and then
 # restore their own thermal mode.
 [profile."自定义"]
-platform = "custom"
+thermal_mode = "custom"
 
 [profile."自定义".ec]
 gpu_nv_ctgp = 60
@@ -161,3 +159,37 @@ epp = "balance_power"
 min_khz = 1800000
 max_khz = 4000000
 boost = true
+
+# Max Power: `max-power` thermal mode. Performance EC/CPU baseline + full
+# power saving off. Adaptive CPU cap is disabled in `max-power` (and
+# `performance`). Long_Life is NOT defaulted here.
+[profile."Max Power"]
+thermal_mode = "max-power"
+battery_charge_type = "Fast"
+
+[profile."Max Power".ec]
+gpu_nv_ctgp = 80
+gpu_nv_ppab = 25
+gpu_nv_ac_offset = 55
+gpu_nv_cpu_boost = 10
+gpu_temp = 87
+ppt_pl1_spl = 54
+ppt_pl2_sppt = 65
+ppt_pl3_fppt = 80
+ppt_cpu_cl = 45
+cpu_temp = 100
+
+[profile."Max Power".cpu]
+governor = "performance"
+epp = "performance"
+min_khz = 1800000
+max_khz = 4553000
+boost = true
+
+[profile."Max Power".power_saving]
+wifi_power_save = false
+usb_autosuspend = false
+pcie_aspm = "performance"
+nmi_watchdog = false
+nvme_runtime_pm = "on"
+audio_power_save = false

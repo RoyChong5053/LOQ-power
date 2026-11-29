@@ -34,8 +34,12 @@ pub struct PowerSaving {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Profile {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub platform: Option<String>,
+    /// Kernel thermal/platform profile asserted as part of this profile.
+    ///
+    /// Renamed from `platform`. TOML reads both `thermal_mode = "..."` and
+    /// legacy `platform = "..."`; saving writes `thermal_mode`.
+    #[serde(alias = "platform", skip_serializing_if = "Option::is_none")]
+    pub thermal_mode: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub ec: BTreeMap<String, i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -106,7 +110,7 @@ impl ProfileFile {
         profile.insert(
             "省电".to_string(),
             Profile {
-                platform: Some("low-power".to_string()),
+                thermal_mode: Some("low-power".to_string()),
                 ec: ec_map(&[
                     ("gpu_nv_ctgp", 55),
                     ("gpu_nv_ppab", 10),
@@ -127,10 +131,7 @@ impl ProfileFile {
                     boost: Some(true),
                 }),
                 battery_charge_type: Some("Long_Life".to_string()),
-                ideapad: Some(IdeapadRequest {
-                    fan_mode: Some(0),
-                    fn_lock: None,
-                }),
+                ideapad: None,
                 power_saving: Some(PowerSaving {
                     wifi_power_save: Some(true),
                     usb_autosuspend: Some(true),
@@ -144,7 +145,7 @@ impl ProfileFile {
         profile.insert(
             "平衡".to_string(),
             Profile {
-                platform: Some("balanced".to_string()),
+                thermal_mode: Some("balanced".to_string()),
                 ec: ec_map(&[
                     ("gpu_nv_ctgp", 60),
                     ("gpu_nv_ppab", 15),
@@ -165,10 +166,7 @@ impl ProfileFile {
                     boost: Some(true),
                 }),
                 battery_charge_type: Some("Standard".to_string()),
-                ideapad: Some(IdeapadRequest {
-                    fan_mode: Some(1),
-                    fn_lock: None,
-                }),
+                ideapad: None,
                 power_saving: Some(PowerSaving {
                     wifi_power_save: Some(false),
                     usb_autosuspend: Some(true),
@@ -182,7 +180,7 @@ impl ProfileFile {
         profile.insert(
             "性能".to_string(),
             Profile {
-                platform: Some("performance".to_string()),
+                thermal_mode: Some("performance".to_string()),
                 ec: ec_map(&[
                     ("gpu_nv_ctgp", 80),
                     ("gpu_nv_ppab", 25),
@@ -203,10 +201,7 @@ impl ProfileFile {
                     boost: Some(true),
                 }),
                 battery_charge_type: Some("Fast".to_string()),
-                ideapad: Some(IdeapadRequest {
-                    fan_mode: Some(4),
-                    fn_lock: None,
-                }),
+                ideapad: None,
                 power_saving: Some(PowerSaving {
                     wifi_power_save: Some(false),
                     usb_autosuspend: Some(false),
@@ -220,7 +215,7 @@ impl ProfileFile {
         profile.insert(
             "自定义".to_string(),
             Profile {
-                platform: Some("custom".to_string()),
+                thermal_mode: Some("custom".to_string()),
                 ec: ec_map(&[
                     ("gpu_nv_ctgp", 60),
                     ("gpu_nv_ppab", 15),
@@ -243,6 +238,42 @@ impl ProfileFile {
                 battery_charge_type: None,
                 ideapad: None,
                 power_saving: None,
+            },
+        );
+
+        profile.insert(
+            "Max Power".to_string(),
+            Profile {
+                thermal_mode: Some("max-power".to_string()),
+                ec: ec_map(&[
+                    ("gpu_nv_ctgp", 80),
+                    ("gpu_nv_ppab", 25),
+                    ("gpu_nv_ac_offset", 55),
+                    ("gpu_nv_cpu_boost", 10),
+                    ("gpu_temp", 87),
+                    ("ppt_pl1_spl", 54),
+                    ("ppt_pl2_sppt", 65),
+                    ("ppt_pl3_fppt", 80),
+                    ("ppt_cpu_cl", 45),
+                    ("cpu_temp", 100),
+                ]),
+                cpu: Some(CpuRequest {
+                    governor: Some("performance".to_string()),
+                    epp: Some("performance".to_string()),
+                    min_khz: Some(1_800_000),
+                    max_khz: Some(4_553_000),
+                    boost: Some(true),
+                }),
+                battery_charge_type: Some("Fast".to_string()),
+                ideapad: None,
+                power_saving: Some(PowerSaving {
+                    wifi_power_save: Some(false),
+                    usb_autosuspend: Some(false),
+                    pcie_aspm: Some("performance".to_string()),
+                    nmi_watchdog: Some(false),
+                    nvme_runtime_pm: Some("on".to_string()),
+                    audio_power_save: Some(false),
+                }),
             },
         );
 
@@ -317,7 +348,7 @@ pub struct Resolved {
 pub fn resolve(fs: &Sysfs, profile: &Profile) -> Resolved {
     let mut resolved = Resolved::default();
     let mut request = ApplyRequest {
-        platform: profile.platform.clone(),
+        platform: profile.thermal_mode.clone(),
         ..Default::default()
     };
 

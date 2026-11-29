@@ -212,7 +212,7 @@ pub fn apply(fs: &Sysfs, request: &ApplyRequest) -> ApplyResponse {
         if platform::detect(fs).current.as_deref() != Some(target.as_str()) {
             record(
                 &mut response,
-                platform::set_profile(fs, target, request.dry_run),
+                platform::set_thermal_mode(fs, target, request.dry_run),
                 "platform",
             );
         } else {

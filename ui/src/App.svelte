@@ -76,7 +76,7 @@
   let version = $state("");
 
   let ecDraft = $state<Record<string, number>>({});
-  let platformTarget = $state("");
+  let profileModified = $state(false);
   let dirty = $state(false);
   let takeoverStatus = $state<TakeoverStatus | null>(null);
   let wizardBusy = $state(false);
@@ -101,7 +101,6 @@
           draft[attribute.name] = attribute.current ?? attribute.min ?? 0;
         }
         ecDraft = draft;
-        platformTarget = next.platform.current ?? "";
         dirty = false;
         cpuDraft = {
           governor: next.cpu.governor ?? "",
@@ -138,7 +137,7 @@
   }
 
   async function applyProfile(name: string) {
-    if (!profiles || name === profiles.active_profile) return;
+    if (!profiles || (name === profiles.active_profile && !profileModified)) return;
     busy = true;
     notice = "";
     try {
@@ -146,6 +145,7 @@
       if (response.ok) {
         noticeKind = "ok";
         notice = `Switched to profile "${profileLabel(name)}".`;
+        profileModified = false;
         appendWarnings(response);
         await refresh();
         await loadDaemon();
@@ -210,6 +210,7 @@
         notice = dryRun
           ? `Preview: ${response.writes.length} changes, ${response.skipped.length} skipped.`
           : `Applied ${response.writes.length} power-saving settings.`;
+        if (!dryRun) profileModified = true;
         appendWarnings(response);
         if (!dryRun) await loadPowerSaving();
       } else {
@@ -333,7 +334,6 @@
       draft[attribute.name] = attribute.current ?? attribute.min ?? 0;
     }
     ecDraft = draft;
-    platformTarget = capabilities.platform.current ?? "";
     dirty = false;
   }
 
@@ -347,18 +347,15 @@
       }
     }
 
-    const request: Record<string, unknown> = { dry_run: dryRun };
-    if (Object.keys(ec).length > 0) request.ec = ec;
-    if (platformTarget && platformTarget !== capabilities.platform.current) {
-      request.platform = platformTarget;
-    }
-    return request;
+    // Raw EC advanced mode is available only in `custom`. No separate
+    // thermal-mode selection here; profiles own `thermal_mode`.
+    return { dry_run: dryRun, platform: "custom", ec };
   }
 
   async function applyEc(dryRun: boolean) {
     const request = buildRequest(dryRun);
     if (!request) return;
-    if (Object.keys(request).length === 1) {
+    if (Object.keys(request.ec).length === 0) {
       noticeKind = "info";
       notice = "No changes to apply.";
       return;
@@ -418,7 +415,7 @@
     }
   }
 
-  async function send(request: Record<string, unknown>) {
+  async function send(request: Record<string, unknown>, marksProfileModified = true) {
     busy = true;
     notice = "";
     try {
@@ -427,6 +424,7 @@
       });
       formatResponse(response);
       if (response.ok && !response.dry_run) {
+        if (marksProfileModified) profileModified = true;
         await refresh();
         await loadDaemon();
       }
@@ -448,6 +446,7 @@
       const response = await invoke<ApplyResponse>("set_charge_type", { chargeType: type });
       formatResponse(response);
       if (response.ok) {
+        profileModified = true;
         await refresh();
         await loadDaemon();
       }
@@ -529,7 +528,7 @@
   }
 
   async function setBacklight(value: number) {
-    await send({ led: { name: "platform::kbd_backlight", brightness: value } });
+    await send({ led: { name: "platform::kbd_backlight", brightness: value } }, false);
   }
 </script>
 
@@ -594,9 +593,9 @@
         {#if profiles}
           <section class="panel">
             <div class="panel-head">
-              <h2>Profiles</h2>
+              <h2>Power Profile</h2>
               <span class="hint">
-                current "{profileLabel(profiles.active_profile)}" · AC → {profileLabel(profiles.ac)} · battery → {profileLabel(profiles.battery)}
+                one-click preset · AC → {profileLabel(profiles.ac)} · battery → {profileLabel(profiles.battery)}
                 {profiles.auto_switch ? "· auto-switch on" : ""}
               </span>
             </div>
@@ -604,7 +603,7 @@
               {#each profiles.names as name}
                 <button
                   class="mode"
-                  class:active={name === profiles.active_profile}
+                  class:active={name === profiles.active_profile && !profileModified}
                   onclick={() => applyProfile(name)}
                   disabled={busy}
                 >
@@ -613,31 +612,23 @@
                 </button>
               {/each}
             </div>
+            <p class="hint" style="margin-top: 8px;">
+              selected <strong>{profileLabel(profiles.active_profile)}</strong> ·
+              actual thermal mode <strong>{thermalLabel(capabilities.platform.current)}</strong>
+              {profileModified ? "· modified" : ""}
+            </p>
+            <p class="hint">
+              A profile applies thermal mode + EC limits + CPU + battery + power-saving. Manual changes mark it
+              modified; re-select it to re-apply. <code>Custom</code> profile = <code>custom</code> thermal mode
+              (EC-writable); raw changes are not a separate profile. Adaptive CPU cap is separate and off in
+              <code>performance</code>/<code>max-power</code>.
+            </p>
           </section>
         {:else}
           <section class="notice">
             loq-powerd is not running; profiles cannot be switched. Start the daemon to list available profiles.
           </section>
         {/if}
-
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Thermal mode</h2>
-            <span class="hint">EC writes need CUSTOM; applied automatically then restored to target mode</span>
-          </div>
-          <div class="mode-row">
-            {#each capabilities.platform.choices as mode}
-              <button
-                class="mode"
-                class:active={platformTarget === mode}
-                onclick={() => { platformTarget = mode; markDirty(); }}
-              >
-                {thermalLabel(mode)}
-                <span>{mode}</span>
-              </button>
-            {/each}
-          </div>
-        </section>
 
         <section class="panel">
           <div class="panel-head">
@@ -698,9 +689,10 @@
           {/if}
         </section>
 
+        {#if capabilities.platform.current === "custom"}
         <section class="panel">
           <div class="panel-head">
-            <h2>EC power</h2>
+            <h2>EC power (Custom)</h2>
             <span class="hint">{capabilities.ec.base ?? "no lenovo-wmi-other found"}</span>
           </div>
           <div class="slider-list">
@@ -740,6 +732,7 @@
             </button>
           </div>
         </section>
+        {/if}
       {:else if tab === "battery"}
         <BatteryPage
           capabilities={capabilities}

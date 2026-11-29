@@ -43,7 +43,7 @@ fn drops_epp_values_the_kernel_does_not_support() {
     cpufreq_tree(root);
 
     let profile = Profile {
-        platform: Some("low-power".to_string()),
+        thermal_mode: Some("low-power".to_string()),
         cpu: Some(CpuRequest {
             governor: Some("powersave".to_string()),
             epp: Some("power".to_string()),
