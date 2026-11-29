@@ -1,14 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import type { Capabilities, FanCurve } from "./lib/types";
+  import type { Capabilities, PowerSavingState, SavingDraft } from "./lib/types";
   import { S, profileLabel, thermalLabel, chargeTypeLabel } from "./lib/strings";
-  import FanPage from "./lib/pages/FanPage.svelte";
-  import BatteryPage from "./lib/pages/BatteryPage.svelte";
+    import BatteryPage from "./lib/pages/BatteryPage.svelte";
 
-  type Tab = "dashboard" | "power" | "fan" | "battery" | "saving" | "system" | "ec";
+  type Tab = "power" | "battery" | "system" | "ec";
 
-  type CurveGroup = "fan1_pwm" | "fan2_pwm" | "cpu_temp" | "gpu_temp" | "ic_temp";
 
   interface ThermalState {
     enabled: boolean;
@@ -29,27 +27,6 @@
     holds: number;
     standby: boolean;
     thermal?: ThermalState | null;
-  }
-
-  interface PowerSavingState {
-    wifi_interface: string | null;
-    wifi_power_save: boolean | null;
-    usb_autosuspend_devices: number;
-    usb_autosuspend_enabled: number;
-    pcie_aspm: string | null;
-    pcie_aspm_choices: string[];
-    nmi_watchdog: boolean | null;
-    nvme_runtime_pm: string[];
-    audio_power_save: boolean | null;
-  }
-
-  interface SavingDraft {
-    wifi: boolean;
-    usb: boolean;
-    aspm: string;
-    nmi: boolean;
-    nvme: string;
-    audio: boolean;
   }
 
   interface ProfileState {
@@ -87,7 +64,7 @@
     warnings?: string[];
   }
 
-  let tab = $state<Tab>("dashboard");
+  let tab = $state<Tab>("power");
   let capabilities = $state<Capabilities | null>(null);
   let daemon = $state<DaemonState | null>(null);
   let daemonChecked = $state(false);
@@ -106,8 +83,7 @@
   let profiles = $state<ProfileState | null>(null);
   let powerSaving = $state<PowerSavingState | null>(null);
   let savingDraft = $state<SavingDraft | null>(null);
-  let curveDraft = $state<FanCurve | null>(null);
-  let cpuDraft = $state<
+    let cpuDraft = $state<
     { governor: string; epp: string; maxMhz: number; boost: boolean } | null
   >(null);
   let thermalTargetDraft = $state<number | null>(null);
@@ -127,7 +103,6 @@
         ecDraft = draft;
         platformTarget = next.platform.current ?? "";
         dirty = false;
-        curveDraft = next.legion.fan_curve ? structuredClone(next.legion.fan_curve) : null;
         cpuDraft = {
           governor: next.cpu.governor ?? "",
           epp: next.cpu.epp ?? "",
@@ -272,7 +247,7 @@
 
   $effect(() => {
     const id = setInterval(() => {
-      if (tab === "dashboard") {
+      if (tab === "system") {
         refresh(true);
         loadDaemon();
         loadProfiles();
@@ -330,16 +305,6 @@
     if (raw === null || raw === undefined) return null;
     const parsed = Number.parseInt(raw, 10);
     return Number.isNaN(parsed) ? null : parsed;
-  }
-
-  function kbdBrightness(): number {
-    const led = capabilities?.leds.find((entry) => entry.name.includes("kbd_backlight"));
-    return led?.brightness ?? 0;
-  }
-
-  function kbdMax(): number {
-    const led = capabilities?.leds.find((entry) => entry.name.includes("kbd_backlight"));
-    return led?.max_brightness ?? 2;
   }
 
   function markDirty() {
@@ -473,13 +438,6 @@
     }
   }
 
-  async function setFanMode(mode: number, label: string) {
-    if ((mode === 2 || mode === 4) && !confirm(`Fan mode "${label}" is noticeably louder. Switch anyway?`)) {
-      return;
-    }
-    await send({ ideapad: { fan_mode: mode } });
-  }
-
   // Battery charge type. `Long_Life` = ~80% cap. Routed through the daemon's
   // dedicated SetChargeType so the limit is re-asserted (re-latched) on
   // firmware that ignores a matching write.
@@ -561,32 +519,13 @@
     await send({ cpu });
   }
 
-  async function setLegionFullspeed(enabled: boolean) {
-    await send({ legion: { fullspeed: enabled } });
+  function updateSaving(key: keyof SavingDraft, value: boolean | string) {
+    if (!savingDraft) return;
+    savingDraft = { ...savingDraft, [key]: value };
   }
 
-  async function setLegionPowermode(mode: number) {
-    await send({ legion: { powermode: mode } });
-  }
-
-  async function applyCurve() {
-    if (!curveDraft) return;
-    if (!confirm("Write the whole fan curve to EC; fan speed may change briefly.\n\nContinue?")) return;
-    await send({ legion: { fan_curve: curveDraft } });
-  }
-
-  function setCurveValue(group: CurveGroup, index: number, raw: string) {
-    if (!curveDraft) return;
-    const values = curveDraft[group];
-    if (!values) return;
-    const parsed = Number.parseInt(raw, 10);
-    if (Number.isNaN(parsed)) return;
-    values[index] = parsed;
-    curveDraft = { ...curveDraft };
-  }
-
-  function restoreCurve() {
-    curveDraft = capabilities?.legion.fan_curve ? structuredClone(capabilities.legion.fan_curve) : null;
+  function restoreSaving() {
+    if (powerSaving) savingDraft = draftFromSaving(powerSaving);
   }
 
   async function setBacklight(value: number) {
@@ -598,20 +537,11 @@
   <aside class="sidebar">
     <div class="brand">LOQ<span>Power</span></div>
     <nav>
-      <button class:active={tab === "dashboard"} onclick={() => (tab = "dashboard")}>
-        <span class="dot"></span>{S.nav.dashboard}
-      </button>
       <button class:active={tab === "power"} onclick={() => (tab = "power")}>
         <span class="dot"></span>{S.nav.power}
       </button>
-      <button class:active={tab === "fan"} onclick={() => (tab = "fan")}>
-        <span class="dot"></span>{S.nav.fan}
-      </button>
       <button class:active={tab === "battery"} onclick={() => (tab = "battery")}>
         <span class="dot"></span>{S.nav.battery}
-      </button>
-      <button class:active={tab === "saving"} onclick={() => { tab = "saving"; loadPowerSaving(); }}>
-        <span class="dot"></span>{S.nav.saving}
       </button>
       <button class:active={tab === "system"} onclick={() => (tab = "system")}>
         <span class="dot"></span>{S.nav.system}
@@ -660,95 +590,7 @@
     {/if}
 
     {#if capabilities}
-      {#if tab === "dashboard"}
-        <section class="grid">
-          <article class="card">
-            <span class="label">Thermal mode</span>
-            <strong>{thermalLabel(capabilities.platform.current)}</strong>
-            <span class="hint">{capabilities.platform.choices.join(" · ")}</span>
-          </article>
-          <article class="card">
-            <span class="label">Power</span>
-            <strong>{acLabel()}</strong>
-            <span class="hint">{chargeLabel()}</span>
-          </article>
-          <article class="card">
-            <span class="label">Battery</span>
-            <strong>{battery()?.capacity ?? S.none}%</strong>
-            <span class="hint">{battery()?.status ?? S.none}</span>
-          </article>
-          <article class="card">
-            <span class="label">CPU temp</span>
-            <strong>{cpuTemp()}</strong>
-            <span class="hint">{capabilities.cpu.governor ?? S.none} · EPP {capabilities.cpu.epp ?? S.none}</span>
-          </article>
-          <article class="card">
-            <span class="label">Thermal control</span>
-            <strong>
-              {daemon?.thermal
-                ? daemon.thermal.governing
-                  ? `${number(daemon.thermal.temp_c)} °C`
-                  : "hand to EC"
-                : S.none}
-            </strong>
-            <span class="hint">
-              {daemon?.thermal
-                ? daemon.thermal.governing
-                  ? `cap ${number((daemon.thermal.cap_khz ?? 0) / 1000)} GHz · step ${daemon.thermal.index}`
-                  : `performance · cap ${number((daemon.thermal.cap_khz ?? 0) / 1000)} GHz`
-                : "loq-powerd not running"}
-            </span>
-            {#if daemon?.thermal?.governing && thermalTargetDraft !== null}
-              <div class="target-row">
-                <span class="target-label">Target temp</span>
-                <input
-                  class="target-input"
-                  type="number"
-                  min={TARGET_MIN}
-                  max={TARGET_MAX}
-                  step="1"
-                  value={thermalTargetDraft}
-                  onchange={(event) =>
-                    (thermalTargetDraft = Number((event.target as HTMLInputElement).value))
-                  }
-                />
-                <span class="unit">°C</span>
-                <button
-                  class="primary"
-                  type="button"
-                  onclick={applyThermalTarget}
-                  disabled={busy}
-                >{S.set}</button>
-              </div>
-              <span class="hint" style="margin-top: 4px;">
-                Only applies in controlled modes (e.g. balanced/full-speed); range {TARGET_MIN}–{TARGET_MAX} °C.
-              </span>
-            {/if}
-          </article>
-          <article class="card">
-            <span class="label">GPU</span>
-            <strong>{number(capabilities.gpu?.power_draw_w, 1)} W</strong>
-            <span class="hint">
-              {number(capabilities.gpu?.temperature_c)} °C · util {number(capabilities.gpu?.utilization_percent)}%
-            </span>
-          </article>
-          <article class="card">
-            <span class="label">Fan</span>
-            <strong>{fanSpeed()}</strong>
-            <span class="hint">EC fan mode {fanMode() ?? S.none}</span>
-          </article>
-          <article class="card">
-            <span class="label">Daemon</span>
-            <strong>{daemonLabel()}</strong>
-            <span class="hint">{daemon ? `PPD ${daemon.ppd_profile} · holds ${daemon.holds}` : "loq-powerd not running"}</span>
-          </article>
-          <article class="card">
-            <span class="label">TLP</span>
-            <strong>{tlpLabel()}</strong>
-            <span class="hint">{capabilities.tlp.version ?? S.none} · tlp-pd {capabilities.tlp.pd_active ? S.running : S.stopped}</span>
-          </article>
-        </section>
-
+      {#if tab === "power"}
         {#if profiles}
           <section class="panel">
             <div class="panel-head">
@@ -778,33 +620,6 @@
           </section>
         {/if}
 
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Sensors</h2>
-            <span class="hint">{capabilities.hwmon.length} hwmon devices</span>
-          </div>
-          <div class="sensor-grid">
-            {#each capabilities.hwmon as device}
-              {#if device.temperatures.length || device.fans.length || device.powers.length}
-                <div class="sensor">
-                  <strong>{device.name}</strong>
-                  <div class="sensor-values">
-                    {#each device.temperatures as sensor}
-                      <span>{sensor.label} {number(sensor.value, 1)}°C</span>
-                    {/each}
-                    {#each device.fans as sensor}
-                      <span>{sensor.label} {number(sensor.value)} RPM</span>
-                    {/each}
-                    {#each device.powers as sensor}
-                      <span>{sensor.label} {number(sensor.value, 1)} W</span>
-                    {/each}
-                  </div>
-                </div>
-              {/if}
-            {/each}
-          </div>
-        </section>
-      {:else if tab === "power"}
         <section class="panel">
           <div class="panel-head">
             <h2>Thermal mode</h2>
@@ -925,103 +740,102 @@
             </button>
           </div>
         </section>
-      {:else if tab === "fan"}
-        <FanPage
-          capabilities={capabilities}
-          busy={busy}
-          curveDraft={curveDraft}
-          setFanMode={setFanMode}
-          setLegionFullspeed={setLegionFullspeed}
-          setLegionPowermode={setLegionPowermode}
-          applyCurve={applyCurve}
-          setCurveValue={setCurveValue}
-          restoreCurve={restoreCurve}
-        />
       {:else if tab === "battery"}
         <BatteryPage
           capabilities={capabilities}
           busy={busy}
           setChargeType={setChargeType}
+          powerSaving={powerSaving}
+          savingDraft={savingDraft}
+          applyPowerSaving={applyPowerSaving}
+          restoreSaving={restoreSaving}
+          updateSaving={updateSaving}
+          setBacklight={setBacklight}
         />
-      {:else if tab === "saving"}
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Power-saving switches</h2>
-            <span class="hint">absorbed from TLP; written directly to kernel interfaces</span>
-          </div>
-          {#if savingDraft && powerSaving}
-            <div class="saving-form">
-              <label class="toggle">
-                <input type="checkbox" bind:checked={savingDraft.wifi} disabled={busy || !powerSaving.wifi_interface} />
-                WiFi power saving
-                <em class="hint">{powerSaving.wifi_interface ?? "no wireless interface"}</em>
-              </label>
-
-              <label class="toggle">
-                <input type="checkbox" bind:checked={savingDraft.usb} disabled={busy || powerSaving.usb_autosuspend_devices === 0} />
-                USB autosuspend
-                <em class="hint">
-                  {powerSaving.usb_autosuspend_devices} devices, {powerSaving.usb_autosuspend_enabled} enabled (audio & printers skipped)
-                </em>
-              </label>
-
-              <label class="field">
-                <span>PCIe ASPM</span>
-                <select bind:value={savingDraft.aspm} disabled={busy || powerSaving.pcie_aspm_choices.length === 0}>
-                  {#each powerSaving.pcie_aspm_choices as choice}
-                    <option value={choice}>{choice}</option>
-                  {/each}
-                </select>
-                <em class="hint">current {powerSaving.pcie_aspm ?? S.unknown} · changes may affect stability</em>
-              </label>
-
-              <label class="toggle">
-                <input type="checkbox" bind:checked={savingDraft.nmi} disabled={busy} />
-                NMI watchdog
-                <em class="hint">turning off reduces idle wakeups</em>
-              </label>
-
-              <label class="field">
-                <span>NVMe runtime power management</span>
-                <select bind:value={savingDraft.nvme} disabled={busy || powerSaving.nvme_runtime_pm.length === 0}>
-                  {#each powerSaving.nvme_runtime_pm as value}
-                    <option value={value}>{value}</option>
-                  {/each}
-                </select>
-                <em class="hint">current {powerSaving.nvme_runtime_pm.join(", ") || "no NVMe"}</em>
-              </label>
-
-              <label class="toggle">
-                <input type="checkbox" bind:checked={savingDraft.audio} disabled={busy || powerSaving.audio_power_save === null} />
-                HDA audio power saving
-                <em class="hint">may introduce pops; off by default</em>
-              </label>
-            </div>
-            <div class="panel-actions">
-              <button class="ghost" onclick={() => powerSaving && (savingDraft = draftFromSaving(powerSaving))} disabled={busy}>
-                {S.restore}
-              </button>
-              <button class="ghost" onclick={() => applyPowerSaving(true)} disabled={busy}>{S.preview}</button>
-              <button class="primary" onclick={() => applyPowerSaving(false)} disabled={busy}>
-                {busy ? S.applying : "Apply power-saving settings"}
-              </button>
-            </div>
-          {:else}
-            <p class="hint">loq-powerd is not running; cannot read or modify power-saving settings.</p>
-          {/if}
-        </section>
-
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Notes</h2>
-          </div>
-          <p class="hint saving-note">
-            These switches mirror TLP settings effective on this machine. Applying a profile also overrides
-            them via the profile's <code>power_saving</code> section. After takeover, loq-powerd manages them.
-          </p>
-        </section>
       {:else if tab === "system"}
         <section class="grid">
+          <article class="card">
+            <span class="label">Thermal mode</span>
+            <strong>{thermalLabel(capabilities.platform.current)}</strong>
+            <span class="hint">{capabilities.platform.choices.join(" · ")}</span>
+          </article>
+          <article class="card">
+            <span class="label">Power</span>
+            <strong>{acLabel()}</strong>
+            <span class="hint">{chargeLabel()} · auto-switch {capabilities.tlp.effective.AUTO_SWITCH ?? "set by loq-powerd config"}</span>
+          </article>
+          <article class="card">
+            <span class="label">Battery</span>
+            <strong>{battery()?.capacity ?? S.none}%</strong>
+            <span class="hint">{battery()?.status ?? S.none}</span>
+          </article>
+          <article class="card">
+            <span class="label">CPU</span>
+            <strong>{capabilities.cpu.cpus} cores</strong>
+            <span class="hint">
+              {capabilities.cpu.driver ?? S.none} · {capabilities.cpu.governor ?? S.none} · EPP {capabilities.cpu.epp ?? S.none}
+            </span>
+          </article>
+          <article class="card">
+            <span class="label">CPU temp</span>
+            <strong>{cpuTemp()}</strong>
+            <span class="hint">{capabilities.cpu.scaling_min_khz ?? S.none}..{capabilities.cpu.scaling_max_khz ?? S.none} kHz</span>
+          </article>
+          <article class="card">
+            <span class="label">Thermal control</span>
+            <strong>
+              {daemon?.thermal
+                ? daemon.thermal.governing
+                  ? `${number(daemon.thermal.temp_c)} °C`
+                  : "hand to EC"
+                : S.none}
+            </strong>
+            <span class="hint">
+              {daemon?.thermal
+                ? daemon.thermal.governing
+                  ? `cap ${number((daemon.thermal.cap_khz ?? 0) / 1000)} GHz · step ${daemon.thermal.index}`
+                  : `performance · cap ${number((daemon.thermal.cap_khz ?? 0) / 1000)} GHz`
+                : "loq-powerd not running"}
+            </span>
+            {#if daemon?.thermal?.governing && thermalTargetDraft !== null}
+              <div class="target-row">
+                <span class="target-label">Target temp</span>
+                <input
+                  class="target-input"
+                  type="number"
+                  min={TARGET_MIN}
+                  max={TARGET_MAX}
+                  step="1"
+                  value={thermalTargetDraft}
+                  onchange={(event) =>
+                    (thermalTargetDraft = Number((event.target as HTMLInputElement).value))
+                  }
+                />
+                <span class="unit">°C</span>
+                <button
+                  class="primary"
+                  type="button"
+                  onclick={applyThermalTarget}
+                  disabled={busy}
+                >{S.set}</button>
+              </div>
+              <span class="hint" style="margin-top: 4px;">
+                Only applies in controlled modes (e.g. balanced/full-speed); range {TARGET_MIN}–{TARGET_MAX} °C.
+              </span>
+            {/if}
+          </article>
+          <article class="card">
+            <span class="label">GPU</span>
+            <strong>{number(capabilities.gpu?.power_draw_w, 1)} W</strong>
+            <span class="hint">
+              {number(capabilities.gpu?.temperature_c)} °C · util {number(capabilities.gpu?.utilization_percent)}%
+            </span>
+          </article>
+          <article class="card">
+            <span class="label">Fan</span>
+            <strong>{fanSpeed()}</strong>
+            <span class="hint">EC fan mode {fanMode() ?? S.none} · follows power mode; not adjustable</span>
+          </article>
           <article class="card">
             <span class="label">Daemon</span>
             <strong>{daemonLabel()}</strong>
@@ -1029,44 +843,41 @@
               {daemon
                 ? daemon.standby
                   ? "TLP still running; auto-switch paused"
-                  : `profile ${profileLabel(daemon.active_profile)}`
+                  : `PPD ${daemon.ppd_profile} · holds ${daemon.holds} · profile ${profileLabel(daemon.active_profile)}`
                 : "start loq-powerd to enable auto-switch"}
-            </span>
-          </article>
-          <article class="card">
-            <span class="label">Power</span>
-            <strong>{acLabel()}</strong>
-            <span class="hint">auto-switch {capabilities.tlp.effective.AUTO_SWITCH ?? "set by loq-powerd config"}</span>
-          </article>
-          <article class="card">
-            <span class="label">CPU</span>
-            <strong>{capabilities.cpu.cpus} cores</strong>
-            <span class="hint">
-              {capabilities.cpu.driver ?? S.none} · {capabilities.cpu.scaling_min_khz ?? S.none}..{capabilities.cpu.scaling_max_khz ?? S.none} kHz
             </span>
           </article>
           <article class="card">
             <span class="label">TLP</span>
             <strong>{tlpLabel()}</strong>
-            <span class="hint">tlp-pd {capabilities.tlp.pd_active ? S.running : S.stopped}</span>
+            <span class="hint">{capabilities.tlp.version ?? S.none} · tlp-pd {capabilities.tlp.pd_active ? S.running : S.stopped}</span>
           </article>
         </section>
 
         <section class="panel">
           <div class="panel-head">
-            <h2>Keyboard backlight</h2>
-            <span class="hint">0 off · 1 low · 2 high</span>
+            <h2>Sensors</h2>
+            <span class="hint">{capabilities.hwmon.length} hwmon devices</span>
           </div>
-          <div class="slider-row">
-            <input
-              type="range"
-              min="0"
-              max={kbdMax()}
-              step="1"
-              value={kbdBrightness()}
-              onchange={(event) => setBacklight(Number((event.currentTarget as HTMLInputElement).value))}
-              disabled={busy}
-            />
+          <div class="sensor-grid">
+            {#each capabilities.hwmon as device}
+              {#if device.temperatures.length || device.fans.length || device.powers.length}
+                <div class="sensor">
+                  <strong>{device.name}</strong>
+                  <div class="sensor-values">
+                    {#each device.temperatures as sensor}
+                      <span>{sensor.label} {number(sensor.value, 1)}°C</span>
+                    {/each}
+                    {#each device.fans as sensor}
+                      <span>{sensor.label} {number(sensor.value)} RPM</span>
+                    {/each}
+                    {#each device.powers as sensor}
+                      <span>{sensor.label} {number(sensor.value, 1)} W</span>
+                    {/each}
+                  </div>
+                </div>
+              {/if}
+            {/each}
           </div>
         </section>
 

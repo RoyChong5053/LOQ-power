@@ -98,9 +98,11 @@ loq-power legion fullspeed true
 loq-power legion powermode 1
 ```
 
-GUI 的「Fan」页在检测到 LLL 时显示曲线编辑表格、全速开关和电源模式。
-切换 LLL 电源模式、重启或挂起后固件可能恢复默认曲线，需要重新写入。LLL 与内核
-自带的 `lenovo_wmi_gamezone` 可能冲突，因此默认不安装、不加载。
+GUI 不再提供风扇控制页（Fan 页已移除）；风扇跟随 EC 热模式。LLL 风扇曲线、
+全速开关和电源模式仅保留 `loq-power legion …` CLI / `ApplyRequest.legion` 后端，
+在检测到 `legion_hwmon` 时可用。切换 LLL 电源模式、重启或挂起后固件可能恢复默认
+曲线，需要重新写入。LLL 与内核自带的 `lenovo_wmi_gamezone` 可能冲突，因此默认不
+安装、不加载。
 
 ## 电池
 

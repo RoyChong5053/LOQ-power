@@ -159,6 +159,27 @@ export interface FanCurve {
   ic_temp?: number[] | null;
 }
 
+export interface PowerSavingState {
+  wifi_interface: string | null;
+  wifi_power_save: boolean | null;
+  usb_autosuspend_devices: number;
+  usb_autosuspend_enabled: number;
+  pcie_aspm: string | null;
+  pcie_aspm_choices: string[];
+  nmi_watchdog: boolean | null;
+  nvme_runtime_pm: string[];
+  audio_power_save: boolean | null;
+}
+
+export interface SavingDraft {
+  wifi: boolean;
+  usb: boolean;
+  aspm: string;
+  nmi: boolean;
+  nvme: string;
+  audio: boolean;
+}
+
 export interface Capabilities {
   generated_at_unix: number;
   kernel: string | null;

@@ -1,15 +1,27 @@
 <script lang="ts">
-  import type { Capabilities } from "../types";
+  import type { Capabilities, PowerSavingState, SavingDraft } from "../types";
   import { S, chargeTypeLabel } from "../strings";
 
   let {
     capabilities,
     busy,
     setChargeType,
+    powerSaving,
+    savingDraft,
+    applyPowerSaving,
+    restoreSaving,
+    updateSaving,
+    setBacklight,
   }: {
     capabilities: Capabilities;
     busy: boolean;
     setChargeType: (type: string) => void;
+    powerSaving: PowerSavingState | null;
+    savingDraft: SavingDraft | null;
+    applyPowerSaving: (dryRun: boolean) => void;
+    restoreSaving: () => void;
+    updateSaving: (key: keyof SavingDraft, value: boolean | string) => void;
+    setBacklight: (value: number) => void;
   } = $props();
 
   function number(value: number | null | undefined, digits = 0): string {
@@ -23,6 +35,10 @@
   const acLabel = $derived(
     ac === true ? "AC connected" : ac === false ? "On battery" : S.unknown,
   );
+
+  const kbd = $derived(capabilities.leds.find((entry) => entry.name.includes("kbd_backlight")));
+  const kbdBrightness = $derived(kbd?.brightness ?? 0);
+  const kbdMax = $derived(kbd?.max_brightness ?? 2);
 </script>
 
 <section class="panel">
@@ -106,11 +122,128 @@
 
 <section class="panel">
   <div class="panel-head">
+    <h2>Keyboard backlight</h2>
+    <span class="hint">0 off · 1 low · 2 high</span>
+  </div>
+  <div class="slider-row">
+    <input
+      type="range"
+      min="0"
+      max={kbdMax}
+      step="1"
+      value={kbdBrightness}
+      onchange={(event) => setBacklight(Number((event.currentTarget as HTMLInputElement).value))}
+      disabled={busy}
+    />
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Power-saving switches</h2>
+    <span class="hint">absorbed from TLP; written directly to kernel interfaces</span>
+  </div>
+  {#if savingDraft && powerSaving}
+    <div class="saving-form">
+      <label class="toggle">
+        <input
+          type="checkbox"
+          checked={savingDraft.wifi}
+          disabled={busy || !powerSaving.wifi_interface}
+          onchange={(event) => updateSaving("wifi", (event.currentTarget as HTMLInputElement).checked)}
+        />
+        WiFi power saving
+        <em class="hint">{powerSaving.wifi_interface ?? "no wireless interface"}</em>
+      </label>
+
+      <label class="toggle">
+        <input
+          type="checkbox"
+          checked={savingDraft.usb}
+          disabled={busy || powerSaving.usb_autosuspend_devices === 0}
+          onchange={(event) => updateSaving("usb", (event.currentTarget as HTMLInputElement).checked)}
+        />
+        USB autosuspend
+        <em class="hint">
+          {powerSaving.usb_autosuspend_devices} devices, {powerSaving.usb_autosuspend_enabled} enabled (audio & printers skipped)
+        </em>
+      </label>
+
+      <label class="field">
+        <span>PCIe ASPM</span>
+        <select
+          value={savingDraft.aspm}
+          disabled={busy || powerSaving.pcie_aspm_choices.length === 0}
+          onchange={(event) => updateSaving("aspm", (event.currentTarget as HTMLSelectElement).value)}
+        >
+          {#each powerSaving.pcie_aspm_choices as choice}
+            <option value={choice}>{choice}</option>
+          {/each}
+        </select>
+        <em class="hint">current {powerSaving.pcie_aspm ?? S.unknown} · changes may affect stability</em>
+      </label>
+
+      <label class="toggle">
+        <input
+          type="checkbox"
+          checked={savingDraft.nmi}
+          disabled={busy}
+          onchange={(event) => updateSaving("nmi", (event.currentTarget as HTMLInputElement).checked)}
+        />
+        NMI watchdog
+        <em class="hint">turning off reduces idle wakeups</em>
+      </label>
+
+      <label class="field">
+        <span>NVMe runtime power management</span>
+        <select
+          value={savingDraft.nvme}
+          disabled={busy || powerSaving.nvme_runtime_pm.length === 0}
+          onchange={(event) => updateSaving("nvme", (event.currentTarget as HTMLSelectElement).value)}
+        >
+          {#each powerSaving.nvme_runtime_pm as value}
+            <option value={value}>{value}</option>
+          {/each}
+        </select>
+        <em class="hint">current {powerSaving.nvme_runtime_pm.join(", ") || "no NVMe"}</em>
+      </label>
+
+      <label class="toggle">
+        <input
+          type="checkbox"
+          checked={savingDraft.audio}
+          disabled={busy || powerSaving.audio_power_save === null}
+          onchange={(event) => updateSaving("audio", (event.currentTarget as HTMLInputElement).checked)}
+        />
+        HDA audio power saving
+        <em class="hint">may introduce pops; off by default</em>
+      </label>
+    </div>
+    <div class="panel-actions">
+      <button class="ghost" onclick={restoreSaving} disabled={busy}>
+        {S.restore}
+      </button>
+      <button class="ghost" onclick={() => applyPowerSaving(true)} disabled={busy}>{S.preview}</button>
+      <button class="primary" onclick={() => applyPowerSaving(false)} disabled={busy}>
+        {busy ? S.applying : "Apply power-saving settings"}
+      </button>
+    </div>
+  {:else}
+    <p class="hint">loq-powerd is not running; cannot read or modify power-saving settings.</p>
+  {/if}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
     <h2>Notes</h2>
   </div>
   <p class="hint">
     <strong>Maximum lifespan (80%)</strong> maps to the kernel <code>Long_Life</code> charge type. Profiles can
     also persist a charge type via <code>battery_charge_type</code>. Some firmware restores the default after
     reboot or suspend; re-apply if needed.
+  </p>
+  <p class="hint saving-note">
+    Power-saving switches mirror TLP settings effective on this machine. Applying a profile also overrides
+    them via the profile's <code>power_saving</code> section. After takeover, loq-powerd manages them.
   </p>
 </section>

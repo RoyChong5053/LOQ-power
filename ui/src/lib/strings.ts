@@ -10,11 +10,8 @@ export const S = {
 
   // Navigation
   nav: {
-    dashboard: "Dashboard",
     power: "Power",
-    fan: "Fan",
     battery: "Battery",
-    saving: "Power Saving",
     system: "System",
     ec: "EC Browser",
   },
@@ -65,20 +62,6 @@ export const S = {
     Long_Life: "Maximum lifespan (80%)",
   } as Record<string, string>,
 
-  // Fan modes (ideapad `fan_mode`)
-  fanModes: [
-    { mode: 0, label: "Silent", hint: "Super Silent" },
-    { mode: 1, label: "Standard", hint: "Standard" },
-    { mode: 2, label: "Dust Cleaning", hint: "Dust Cleaning · louder" },
-    { mode: 4, label: "Full Speed", hint: "Full Speed · louder" },
-  ],
-
-  // LenovoLegionLinux powermode
-  legionPowermodes: [
-    { mode: 0, label: "Balanced" },
-    { mode: 1, label: "Performance" },
-    { mode: 2, label: "Quiet" },
-  ],
 } as const;
 
 export function profileLabel(name: string): string {
