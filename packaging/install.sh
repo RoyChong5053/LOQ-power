@@ -21,6 +21,7 @@ BINDIR="$DESTDIR$PREFIX/bin"
 UNITDIR="$DESTDIR$PREFIX/lib/systemd/system"
 DBUSDIR="$DESTDIR$PREFIX/share/dbus-1/system.d"
 POLKITDIR="$DESTDIR$PREFIX/share/polkit-1/actions"
+RULESDIR="$DESTDIR$PREFIX/share/polkit-1/rules.d"
 APPDIR="$DESTDIR$PREFIX/share/applications"
 ICONDIR="$DESTDIR$PREFIX/share/icons"
 CONFDIR="$DESTDIR/etc/loq-power"
@@ -40,6 +41,7 @@ uninstall() {
     rm -f "$UNITDIR/loq-powerd.service"
     rm -f "$DBUSDIR/org.loq.Power1.conf"
     rm -f "$POLKITDIR/org.loq.power.policy"
+    rm -f "$RULESDIR/50-loq-power-no-auth.rules"
     rm -f "$APPDIR/org.loq.Power.desktop"
     rm -f "$ICONDIR/hicolor/128x128/apps/org.loq.Power.png"
     rm -f "$ICONDIR/hicolor/scalable/apps/org.loq.Power.svg"
@@ -62,7 +64,7 @@ install_files() {
     [ -x "$ROOT/target/release/loq-power-helper" ] || build_hint
     [ -x "$ROOT/target/release/loq-powerd" ] || build_hint
 
-    install -d "$BINDIR" "$UNITDIR" "$DBUSDIR" "$POLKITDIR" "$APPDIR"
+    install -d "$BINDIR" "$UNITDIR" "$DBUSDIR" "$POLKITDIR" "$RULESDIR" "$APPDIR"
     install -d "$ICONDIR/hicolor/128x128/apps" "$ICONDIR/hicolor/scalable/apps"
     install -d "$CONFDIR"
 
@@ -81,6 +83,7 @@ install_files() {
     install -m644 "$ROOT/packaging/systemd/loq-powerd.service" "$UNITDIR/loq-powerd.service"
     install -m644 "$ROOT/packaging/dbus/org.loq.Power1.conf" "$DBUSDIR/org.loq.Power1.conf"
     install -m644 "$ROOT/packaging/polkit/org.loq.power.policy" "$POLKITDIR/org.loq.power.policy"
+    install -m644 "$ROOT/packaging/polkit/50-loq-power-no-auth.rules" "$RULESDIR/50-loq-power-no-auth.rules"
     install -m644 "$ROOT/packaging/desktop/org.loq.Power.desktop" "$APPDIR/org.loq.Power.desktop"
     install -m644 "$ROOT/packaging/icons/hicolor/128x128/apps/org.loq.Power.png" \
         "$ICONDIR/hicolor/128x128/apps/org.loq.Power.png"

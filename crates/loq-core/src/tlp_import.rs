@@ -69,25 +69,25 @@ fn charge_type(map: &BTreeMap<String, String>) -> (Option<String>, Option<String
     match threshold {
         Some(100) => (
             Some("Standard".to_string()),
-            Some("STOP_CHARGE_THRESH_BAT0=100 映射为 Standard".to_string()),
+            Some("STOP_CHARGE_THRESH_BAT0=100 mapped to Standard".to_string()),
         ),
         Some(80) => (
             Some("Long_Life".to_string()),
-            Some("STOP_CHARGE_THRESH_BAT0=80 映射为 Long_Life".to_string()),
+            Some("STOP_CHARGE_THRESH_BAT0=80 mapped to Long_Life".to_string()),
         ),
         Some(60) => (
             Some("Long_Life".to_string()),
-            Some("STOP_CHARGE_THRESH_BAT0=60 没有对应档位，使用 Long_Life".to_string()),
+            Some("STOP_CHARGE_THRESH_BAT0=60 has no matching tier; using Long_Life".to_string()),
         ),
         Some(other) => (
             Some("Long_Life".to_string()),
             Some(format!(
-                "STOP_CHARGE_THRESH_BAT0={other} 无法精确表达，使用 Long_Life"
+                "STOP_CHARGE_THRESH_BAT0={other} cannot be expressed exactly; using Long_Life"
             )),
         ),
         None => (
             None,
-            Some("STOP_CHARGE_THRESH_BAT0 不是数字，已忽略".to_string()),
+            Some("STOP_CHARGE_THRESH_BAT0 is not a number; ignored".to_string()),
         ),
     }
 }
@@ -151,7 +151,7 @@ fn build_profile(
     };
 
     notes.push(format!(
-        "TLP 的 EC 功率限制没有对应项，{suffix} 配置档沿用内置方案"
+        "TLP EC power limits have no matching field; {suffix} profile keeps built-in values"
     ));
 
     (profile, notes)
@@ -173,7 +173,7 @@ pub fn import(fs: &Sysfs) -> Imported {
     profiles.insert("TLP-BAT".to_string(), battery);
 
     if effective.is_empty() {
-        notes.push("未找到 TLP 配置，导入结果为空".to_string());
+        notes.push("no TLP configuration found; import result is empty".to_string());
     }
 
     Imported {

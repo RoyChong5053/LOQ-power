@@ -76,9 +76,10 @@ impl Default for PowerConfig {
 }
 
 fn default_ac_profile() -> String {
-    // `平衡` is the normal/white-LED mode: the adaptive thermal governor is
-    // allowed to cap the CPU there. Auto-applying `性能` on AC would hand
-    // everything back to the EC and let the die sit at 100 °C.
+    // `平衡` (Balanced) is the normal/white-LED mode: the adaptive thermal
+    // governor is allowed to cap the CPU there. Auto-applying `性能`
+    // (Performance) on AC would hand everything back to the EC and let the
+    // die sit at 100 °C.
     "平衡".to_string()
 }
 
@@ -325,7 +326,7 @@ pub fn resolve(fs: &Sysfs, profile: &Profile) -> Resolved {
         let Some(attribute) = attributes.iter().find(|attribute| &attribute.name == name) else {
             resolved
                 .warnings
-                .push(format!("EC 属性 {name} 在本机不存在，已跳过"));
+                .push(format!("EC attribute {name} is not present on this machine; skipped"));
             continue;
         };
 
@@ -337,7 +338,7 @@ pub fn resolve(fs: &Sysfs, profile: &Profile) -> Resolved {
         };
         if clamped != *value {
             resolved.warnings.push(format!(
-                "{}: {} 超出范围，已调整为 {clamped}",
+                "{}: {} out of range; adjusted to {clamped}",
                 attribute.display_name, value
             ));
         }
@@ -359,7 +360,7 @@ pub fn resolve(fs: &Sysfs, profile: &Profile) -> Resolved {
                 .any(|value| value == &governor)
         {
             resolved.warnings.push(format!(
-                "本机不支持 governor {governor}（可用：{}），已跳过",
+                "governor {governor} not supported on this machine (available: {}); skipped",
                 info.available_governors.join(", ")
             ));
             cpu_request.governor = None;
@@ -369,7 +370,7 @@ pub fn resolve(fs: &Sysfs, profile: &Profile) -> Resolved {
             && !info.available_epp.iter().any(|value| value == &epp)
         {
             resolved.warnings.push(format!(
-                "当前电源状态下不支持 EPP {epp}（可用：{}），已跳过",
+                "EPP {epp} not supported in current power state (available: {}); skipped",
                 info.available_epp.join(", ")
             ));
             cpu_request.epp = None;
@@ -381,7 +382,7 @@ pub fn resolve(fs: &Sysfs, profile: &Profile) -> Resolved {
             cpu_request.min_khz = Some(min);
             resolved
                 .warnings
-                .push(format!("CPU 最低频率已提升到硬件下限 {min} kHz"));
+                .push(format!("CPU minimum frequency raised to hardware floor {min} kHz"));
         }
         if let (Some(max), Some(value)) = (info.cpuinfo_max_khz, cpu_request.max_khz)
             && value > max
@@ -389,7 +390,7 @@ pub fn resolve(fs: &Sysfs, profile: &Profile) -> Resolved {
             cpu_request.max_khz = Some(max);
             resolved
                 .warnings
-                .push(format!("CPU 最高频率已限制到硬件上限 {max} kHz"));
+                .push(format!("CPU maximum frequency limited to hardware ceiling {max} kHz"));
         }
         request.cpu = Some(cpu_request);
     }

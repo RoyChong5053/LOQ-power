@@ -162,7 +162,7 @@ pub fn takeover(fs: &Sysfs, dry_run: bool, import_profiles: bool, force: bool) -
 
     if !dry_run && !daemon_installed() {
         report.notes.push(format!(
-            "{DAEMON_UNIT} 未安装；接管后会停用 TLP，但 LOQ Power 守护进程无法自动启动"
+            "{DAEMON_UNIT} is not installed; TLP will be disabled but the LOQ Power daemon cannot be started automatically"
         ));
     }
 
@@ -227,7 +227,7 @@ pub fn takeover(fs: &Sysfs, dry_run: bool, import_profiles: bool, force: bool) -
         }
     } else if import_profiles {
         report.notes.push(format!(
-            "{} 已存在，未覆盖（使用 --force 重新导入）",
+            "{} already exists; not overwritten (use --force to re-import)",
             config.display()
         ));
     }
@@ -286,7 +286,7 @@ pub fn takeover(fs: &Sysfs, dry_run: bool, import_profiles: bool, force: bool) -
 
     report
         .notes
-        .push("TLP 已停用。反向操作：`sudo loq-power restore-tlp`".to_string());
+        .push("TLP disabled. Undo with `sudo loq-power restore-tlp`.".to_string());
 
     Ok(report)
 }
@@ -314,7 +314,7 @@ fn restore_inner(dry_run: bool, stop_daemon: bool) -> Result<Report> {
         read_backup(&backup_path)?
     } else {
         report.notes.push(format!(
-            "{} 不存在；仅恢复 TLP 单元，不还原配置",
+            "{} does not exist; restoring TLP units only, not configuration",
             backup_path.display()
         ));
         Backup::default()

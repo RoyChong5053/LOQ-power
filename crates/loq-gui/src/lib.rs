@@ -20,7 +20,7 @@ fn get_version() -> String {
 async fn daemon_connection() -> Result<Connection, String> {
     Connection::system()
         .await
-        .map_err(|error| format!("无法连接系统总线: {error}"))
+        .map_err(|error| format!("cannot connect to system bus: {error}"))
 }
 
 async fn name_has_owner(connection: &Connection, name: &str) -> Result<bool, String> {
@@ -33,12 +33,12 @@ async fn name_has_owner(connection: &Connection, name: &str) -> Result<bool, Str
             &(name,),
         )
         .await
-        .map_err(|error| format!("无法查询总线名称: {error}"))?;
+        .map_err(|error| format!("cannot query bus name: {error}"))?;
 
     reply
         .body()
         .deserialize::<bool>()
-        .map_err(|error| format!("无法解析总线回复: {error}"))
+        .map_err(|error| format!("cannot parse bus reply: {error}"))
 }
 
 /// JSON snapshot from `loq-powerd`, or `null` when the daemon is not running.
@@ -52,16 +52,16 @@ async fn get_daemon_state() -> Result<Option<serde_json::Value>, String> {
     let reply = connection
         .call_method(Some(SERVICE), PATH, Some(INTERFACE), "GetState", &())
         .await
-        .map_err(|error| format!("无法读取守护进程状态: {error}"))?;
+        .map_err(|error| format!("cannot read daemon state: {error}"))?;
 
     let raw: String = reply
         .body()
         .deserialize()
-        .map_err(|error| format!("无法解析守护进程状态: {error}"))?;
+        .map_err(|error| format!("cannot parse daemon state: {error}"))?;
 
     serde_json::from_str(&raw)
         .map(Some)
-        .map_err(|error| format!("守护进程返回了无效 JSON: {error}"))
+        .map_err(|error| format!("daemon returned invalid JSON: {error}"))
 }
 
 /// Apply an `ApplyRequest` through the daemon. Polkit may prompt the user.
@@ -69,12 +69,12 @@ async fn get_daemon_state() -> Result<Option<serde_json::Value>, String> {
 async fn apply_request(request_json: String) -> Result<serde_json::Value, String> {
     let connection = daemon_connection().await?;
     if !name_has_owner(&connection, SERVICE).await? {
-        return Err("loq-powerd 未运行，请先启动守护进程".to_string());
+        return Err("loq-powerd is not running; start the daemon first".to_string());
     }
 
     // Fail early on malformed input so the user gets a clear message.
     serde_json::from_str::<loq_core::ApplyRequest>(&request_json)
-        .map_err(|error| format!("请求格式无效: {error}"))?;
+        .map_err(|error| format!("invalid request format: {error}"))?;
 
     let reply = connection
         .call_method(
@@ -85,14 +85,25 @@ async fn apply_request(request_json: String) -> Result<serde_json::Value, String
             &(request_json.as_str(),),
         )
         .await
-        .map_err(|error| format!("应用失败: {error}"))?;
+        .map_err(|error| format!("apply failed: {error}"))?;
 
     let raw: String = reply
         .body()
         .deserialize()
-        .map_err(|error| format!("无法解析守护进程回复: {error}"))?;
+        .map_err(|error| format!("cannot parse daemon reply: {error}"))?;
 
-    serde_json::from_str(&raw).map_err(|error| format!("守护进程返回了无效 JSON: {error}"))
+    serde_json::from_str(&raw).map_err(|error| format!("daemon returned invalid JSON: {error}"))
+}
+
+/// Change the battery charge type (`Fast`, `Standard`, `Long_Life`).
+///
+/// `Long_Life` caps charging at ~80%. Routed through the daemon's dedicated
+/// `SetChargeType` method, which re-asserts (re-latches) the limit on
+/// ideapad/lenovo_wmi firmware that ignores a matching write (TLP #886), so
+/// the charge-to-80% feature actually takes effect. Polkit may prompt.
+#[tauri::command]
+async fn set_charge_type(charge_type: String) -> Result<serde_json::Value, String> {
+    call_json("SetChargeType", &(charge_type,)).await
 }
 
 /// Live power-saving state (WiFi, USB, PCIe ASPM, NVMe, audio, NMI).
@@ -154,20 +165,20 @@ where
 {
     let connection = daemon_connection().await?;
     if !name_has_owner(&connection, SERVICE).await? {
-        return Err("loq-powerd 未运行，请先启动守护进程".to_string());
+        return Err("loq-powerd is not running; start the daemon first".to_string());
     }
 
     let reply = connection
         .call_method(Some(SERVICE), PATH, Some(INTERFACE), method, body)
         .await
-        .map_err(|error| format!("{method} 失败: {error}"))?;
+        .map_err(|error| format!("{method} failed: {error}"))?;
 
     let raw: String = reply
         .body()
         .deserialize()
-        .map_err(|error| format!("无法解析守护进程回复: {error}"))?;
+        .map_err(|error| format!("cannot parse daemon reply: {error}"))?;
 
-    serde_json::from_str(&raw).map_err(|error| format!("守护进程返回了无效 JSON: {error}"))
+    serde_json::from_str(&raw).map_err(|error| format!("daemon returned invalid JSON: {error}"))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -180,6 +191,7 @@ pub fn run() {
             apply_request,
             get_profiles,
             apply_profile,
+            set_charge_type,
             set_thermal_target,
             get_power_saving,
             set_power_saving,

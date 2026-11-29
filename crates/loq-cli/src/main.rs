@@ -649,7 +649,7 @@ fn handle_legion(command: LegionCommand, json: bool, dry_run: bool) -> Result<()
             if json {
                 print_json(&info)?;
             } else if !info.installed {
-                println!("未检测到 LenovoLegionLinux（legion_hwmon）。");
+                println!("LenovoLegionLinux (legion_hwmon) not detected.");
             } else {
                 println!(
                     "legion_hwmon: {}",
@@ -692,7 +692,7 @@ fn handle_legion(command: LegionCommand, json: bool, dry_run: bool) -> Result<()
                         );
                     }
                 } else {
-                    println!("fan curve  : 本机未暴露 hwmon 风扇曲线");
+                    println!("fan curve  : no hwmon fan curve exposed on this machine");
                 }
             }
         }
@@ -727,7 +727,7 @@ fn handle_legion(command: LegionCommand, json: bool, dry_run: bool) -> Result<()
                 let info = legion::detect(&fs);
                 let curve = info
                     .fan_curve
-                    .ok_or_else(|| anyhow::anyhow!("本机未暴露 LenovoLegionLinux 风扇曲线"))?;
+                    .ok_or_else(|| anyhow::anyhow!("no LenovoLegionLinux fan curve exposed on this machine"))?;
                 if json {
                     print_json(&curve)?;
                 } else {
@@ -741,7 +741,7 @@ fn handle_legion(command: LegionCommand, json: bool, dry_run: bool) -> Result<()
                 let info = legion::detect(&fs);
                 let curve = info
                     .fan_curve
-                    .ok_or_else(|| anyhow::anyhow!("本机未暴露 LenovoLegionLinux 风扇曲线"))?;
+                    .ok_or_else(|| anyhow::anyhow!("no LenovoLegionLinux fan curve exposed on this machine"))?;
                 legion::save_curve(&curve, &file)?;
                 println!("saved fan curve to {}", file.display());
             }
@@ -859,9 +859,9 @@ fn print_takeover_report(report: &takeover::Report, json: bool) -> Result<()> {
     }
 
     if report.dry_run {
-        println!("预览完成，未做任何更改。");
+        println!("Dry run complete; nothing was changed.");
     } else if report.ok() {
-        println!("完成。");
+        println!("Done.");
     }
     Ok(())
 }

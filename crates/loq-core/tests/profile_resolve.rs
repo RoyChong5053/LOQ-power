@@ -77,7 +77,7 @@ fn drops_epp_values_the_kernel_does_not_support() {
         resolved
             .warnings
             .iter()
-            .any(|warning| warning.contains("最低频率")),
+            .any(|warning| warning.contains("minimum frequency")),
         "warnings: {:?}",
         resolved.warnings
     );

@@ -32,21 +32,21 @@ pub struct EcInfo {
 
 /// Known attributes, in the order the UI should show them.
 const KNOWN: &[(&str, &str, &str, &str)] = &[
-    ("gpu_nv_ctgp", "GPU cTGP", "可配置总图形功率", "W"),
-    ("gpu_nv_ppab", "GPU PPAB", "功率加速", "W"),
+    ("gpu_nv_ctgp", "GPU cTGP", "Configurable total graphics power", "W"),
+    ("gpu_nv_ppab", "GPU PPAB", "Power acceleration boost", "W"),
     (
         "gpu_nv_ac_offset",
         "GPU AC Offset",
-        "适配器功率偏移(仅插电有效)",
+        "Adapter power offset (only when plugged in)",
         "W",
     ),
-    ("gpu_nv_cpu_boost", "GPU→CPU Boost", "动态加速", "W"),
-    ("gpu_temp", "GPU 温度限制", "GPU 热负载限制", "°C"),
-    ("ppt_pl1_spl", "CPU PL1", "持续功率限制", "W"),
-    ("ppt_pl2_sppt", "CPU PL2", "短时功率限制", "W"),
-    ("ppt_pl3_fppt", "CPU PL3", "快速功率跟踪", "W"),
-    ("ppt_cpu_cl", "CPU 交叉负载", "交叉负载功率", "W"),
-    ("cpu_temp", "CPU 温度限制", "CPU 热负载限制", "°C"),
+    ("gpu_nv_cpu_boost", "GPU→CPU Boost", "Dynamic boost", "W"),
+    ("gpu_temp", "GPU Temperature Limit", "GPU thermal load limit", "°C"),
+    ("ppt_pl1_spl", "CPU PL1", "Sustained power limit", "W"),
+    ("ppt_pl2_sppt", "CPU PL2", "Short-term power limit", "W"),
+    ("ppt_pl3_fppt", "CPU PL3", "Fast power tracking", "W"),
+    ("ppt_cpu_cl", "CPU Cross-Load", "Cross-load power", "W"),
+    ("cpu_temp", "CPU Temperature Limit", "CPU thermal load limit", "°C"),
 ];
 
 fn known(name: &str) -> Option<(&'static str, &'static str, &'static str)> {

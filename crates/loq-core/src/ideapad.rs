@@ -26,16 +26,16 @@ pub struct IdeapadInfo {
 const KNOWN: &[(&str, &str)] = &[
     (
         "fan_mode",
-        "EC 风扇模式：0 静音 / 1 标准 / 2 除尘 / 4 强散热（读回值可能不可靠，且重启不保留）",
+        "EC fan mode: 0 silent / 1 standard / 2 dust cleaning / 4 full speed (readback may be unreliable; not kept across reboot)",
     ),
-    ("fn_lock", "Fn Lock 状态"),
+    ("fn_lock", "Fn Lock state"),
     (
         "conservation_mode",
-        "电池保养模式（已弃用，等价于 charge_types 的 Long_Life）",
+        "Battery conservation mode (deprecated; equals Long_Life in charge_types)",
     ),
-    ("camera_power", "摄像头供电"),
-    ("touchpad", "触摸板供电（部分机型需要模块参数）"),
-    ("usb_charging", "关机 USB 充电"),
+    ("camera_power", "Camera power"),
+    ("touchpad", "Touchpad power (some models need a module parameter)"),
+    ("usb_charging", "USB charging while powered off"),
 ];
 
 /// Infrastructure files exposed by the driver core; not useful as controls.

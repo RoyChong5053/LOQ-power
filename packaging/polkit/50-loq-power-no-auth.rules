@@ -1,0 +1,19 @@
+// LOQ Power: no per-action authentication.
+//
+// Grants every LOQ Power action (org.loq.power.apply, .takeover, .helper,
+// .fan-curve, .raw-ec, .read, ...) to active sessions on the local machine,
+// so the app never prompts for a password on each change.
+//
+// Security note: any local user with an active session can change power/EC
+// settings (and, via org.loq.power.helper / takeover, run privileged
+// operations). This is intended for a single-user laptop. If you prefer to
+// restrict it to admins, replace `subject.local && subject.active` with:
+//     subject.isInGroup("wheel") || subject.isInGroup("sudo")
+// or to one user: `subject.user === "YOUR_USERNAME"`.
+//
+// Installed to /usr/share/polkit-1/rules.d/50-loq-power-no-auth.rules
+polkit.addRule(function (action, subject) {
+    if (action.id.indexOf("org.loq.power.") === 0 && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});

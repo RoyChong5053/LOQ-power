@@ -138,6 +138,10 @@ pub struct ApplyResponse {
     pub skipped: Vec<String>,
     #[serde(default)]
     pub errors: Vec<String>,
+    /// Non-fatal notes (for example profile values clamped to hardware
+    /// limits). Populated by profile resolution; empty for raw applies.
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }
 
 impl ApplyResponse {
@@ -148,6 +152,7 @@ impl ApplyResponse {
             writes: Vec::new(),
             skipped: Vec::new(),
             errors: vec![message.into()],
+            warnings: Vec::new(),
         }
     }
 }

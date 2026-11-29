@@ -207,6 +207,56 @@ fn force_reasserts_a_matching_charge_type() {
 }
 
 #[test]
+fn long_life_80_percent_reasserts_on_matching_value() {
+    // Regression for the broken "charge to 80%" feature: `Long_Life` (~80%)
+    // already active + force=true must still re-latch the EC (TLP issue #886),
+    // not be skipped; without force a matching value is skipped.
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    write(root, "/sys/class/power_supply/BAT1/type", "Battery\n");
+    write(
+        root,
+        "/sys/class/power_supply/BAT1/charge_types",
+        "Fast Standard [Long_Life]\n",
+    );
+    let sysfs = Sysfs::with_root(root);
+
+    // No force: matching value is skipped (the old GUI path).
+    let unforced = ApplyRequest {
+        battery: Some(BatteryRequest {
+            name: Some("BAT1".to_string()),
+            charge_type: "Long_Life".to_string(),
+            force: None,
+        }),
+        ..Default::default()
+    };
+    let resp = apply::apply(&sysfs, &unforced);
+    assert!(resp.ok);
+    assert!(resp.writes.is_empty());
+    assert!(resp.skipped.iter().any(|n| n.contains("already Long_Life")));
+
+    // force=true (what SetChargeType sends): a real re-assert write happens.
+    let forced = ApplyRequest {
+        battery: Some(BatteryRequest {
+            name: Some("BAT1".to_string()),
+            charge_type: "Long_Life".to_string(),
+            force: Some(true),
+        }),
+        ..Default::default()
+    };
+    let resp = apply::apply(&sysfs, &forced);
+    assert!(resp.ok, "errors: {:?}", resp.errors);
+    assert!(
+        resp.writes.iter().any(|w| w.target.ends_with("charge_types")),
+        "expected a charge_types write, got: {resp:?}"
+    );
+    assert_eq!(
+        read(root, "/sys/class/power_supply/BAT1/charge_types"),
+        "Long_Life"
+    );
+}
+
+#[test]
 fn unknown_ec_attribute_is_reported_without_blocking_others() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
