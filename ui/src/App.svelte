@@ -29,13 +29,6 @@
     thermal?: ThermalState | null;
   }
 
-  interface ProfileState {
-    names: string[];
-    active_profile: string;
-    ac: string;
-    battery: string;
-    auto_switch: boolean;
-  }
 
   interface TakeoverStatus {
     taken_over: boolean;
@@ -76,17 +69,22 @@
   let version = $state("");
 
   let ecDraft = $state<Record<string, number>>({});
-  let profileModified = $state(false);
   let dirty = $state(false);
   let takeoverStatus = $state<TakeoverStatus | null>(null);
   let wizardBusy = $state(false);
-  let profiles = $state<ProfileState | null>(null);
   let powerSaving = $state<PowerSavingState | null>(null);
   let savingDraft = $state<SavingDraft | null>(null);
     let cpuDraft = $state<
     { governor: string; epp: string; maxMhz: number; boost: boolean } | null
   >(null);
   let thermalTargetDraft = $state<number | null>(null);
+
+  const POWER_MODES: { token: string; label: string }[] = [
+    { token: "low-power", label: "Power Saver" },
+    { token: "balanced", label: "Balanced" },
+    { token: "performance", label: "Performance" },
+    { token: "custom", label: "Custom" },
+  ];
 
   async function refresh(silent = false) {
     if (!silent) loading = true;
@@ -128,39 +126,6 @@
     }
   }
 
-  async function loadProfiles() {
-    try {
-      profiles = await invoke<ProfileState>("get_profiles");
-    } catch {
-      profiles = null;
-    }
-  }
-
-  async function applyProfile(name: string) {
-    if (!profiles || (name === profiles.active_profile && !profileModified)) return;
-    busy = true;
-    notice = "";
-    try {
-      const response = await invoke<ApplyResponse>("apply_profile", { name, dryRun: false });
-      if (response.ok) {
-        noticeKind = "ok";
-        notice = `Switched to profile "${profileLabel(name)}".`;
-        profileModified = false;
-        appendWarnings(response);
-        await refresh();
-        await loadDaemon();
-        await loadProfiles();
-      } else {
-        noticeKind = "error";
-        notice = `Switch failed: ${response.errors.join("; ")}`;
-      }
-    } catch (reason) {
-      noticeKind = "error";
-      notice = String(reason);
-    } finally {
-      busy = false;
-    }
-  }
 
   function appendWarnings(response: ApplyResponse): void {
     if (response.warnings && response.warnings.length > 0) {
@@ -210,7 +175,6 @@
         notice = dryRun
           ? `Preview: ${response.writes.length} changes, ${response.skipped.length} skipped.`
           : `Applied ${response.writes.length} power-saving settings.`;
-        if (!dryRun) profileModified = true;
         appendWarnings(response);
         if (!dryRun) await loadPowerSaving();
       } else {
@@ -241,7 +205,6 @@
     }
     await refresh();
     await loadDaemon();
-    await loadProfiles();
     await loadPowerSaving();
     await loadTakeover();
   });
@@ -251,7 +214,6 @@
       if (tab === "system") {
         refresh(true);
         loadDaemon();
-        loadProfiles();
       }
     }, 4000);
     return () => clearInterval(id);
@@ -327,6 +289,32 @@
     appendWarnings(response);
   }
 
+  function powerModeLabel(token: string | null | undefined): string {
+    if (!token) return S.none;
+    return POWER_MODES.find((mode) => mode.token === token)?.label ?? thermalLabel(token);
+  }
+
+  async function switchMode(token: string) {
+    if (!capabilities || busy) return;
+    busy = true;
+    notice = "";
+    try {
+      // One-click power-mode switch: ask the daemon to set the mode only.
+      // EC/CPU edits ride on top of whatever mode is current via applyEc/applyCpu.
+      const response = await invoke<ApplyResponse>("apply_request", {
+        requestJson: JSON.stringify({ dry_run: false, platform: token }),
+      });
+      formatResponse(response);
+      await refresh();
+      await loadDaemon();
+    } catch (reason) {
+      noticeKind = "error";
+      notice = String(reason);
+    } finally {
+      busy = false;
+    }
+  }
+
   function resetDrafts() {
     if (!capabilities) return;
     const draft: Record<string, number> = {};
@@ -347,9 +335,10 @@
       }
     }
 
-    // Raw EC advanced mode is available only in `custom`. No separate
-    // thermal-mode selection here; profiles own `thermal_mode`.
-    return { dry_run: dryRun, platform: "custom", ec };
+    // EC limits are only writable in CUSTOM, so the daemon enters it, writes,
+    // then restores to whichever power mode was selected. The power-mode LED
+    // colour is therefore unaffected by an EC write; `current` is that target.
+    return { dry_run: dryRun, platform: capabilities.platform.current, ec };
   }
 
   async function applyEc(dryRun: boolean) {
@@ -415,7 +404,7 @@
     }
   }
 
-  async function send(request: Record<string, unknown>, marksProfileModified = true) {
+  async function send(request: Record<string, unknown>) {
     busy = true;
     notice = "";
     try {
@@ -424,7 +413,6 @@
       });
       formatResponse(response);
       if (response.ok && !response.dry_run) {
-        if (marksProfileModified) profileModified = true;
         await refresh();
         await loadDaemon();
       }
@@ -446,7 +434,6 @@
       const response = await invoke<ApplyResponse>("set_charge_type", { chargeType: type });
       formatResponse(response);
       if (response.ok) {
-        profileModified = true;
         await refresh();
         await loadDaemon();
       }
@@ -528,7 +515,7 @@
   }
 
   async function setBacklight(value: number) {
-    await send({ led: { name: "platform::kbd_backlight", brightness: value } }, false);
+    await send({ led: { name: "platform::kbd_backlight", brightness: value } });
   }
 </script>
 
@@ -567,7 +554,7 @@
         </p>
       </div>
       <div class="actions">
-        <button class="ghost" onclick={() => { refresh(); loadDaemon(); loadProfiles(); loadPowerSaving(); loadTakeover(); }} disabled={loading || busy}>
+        <button class="ghost" onclick={() => { refresh(); loadDaemon(); loadPowerSaving(); loadTakeover(); }} disabled={loading || busy}>
           {loading ? S.reading : S.refresh}
         </button>
       </div>
@@ -590,45 +577,31 @@
 
     {#if capabilities}
       {#if tab === "power"}
-        {#if profiles}
-          <section class="panel">
-            <div class="panel-head">
-              <h2>Power Profile</h2>
-              <span class="hint">
-                one-click preset · AC → {profileLabel(profiles.ac)} · battery → {profileLabel(profiles.battery)}
-                {profiles.auto_switch ? "· auto-switch on" : ""}
-              </span>
-            </div>
-            <div class="mode-row">
-              {#each profiles.names as name}
-                <button
-                  class="mode"
-                  class:active={name === profiles.active_profile && !profileModified}
-                  onclick={() => applyProfile(name)}
-                  disabled={busy}
-                >
-                  {profileLabel(name)}
-                  <span>{name === profiles.ac ? "AC default" : name === profiles.battery ? "battery default" : "profile"}</span>
-                </button>
-              {/each}
-            </div>
-            <p class="hint" style="margin-top: 8px;">
-              selected <strong>{profileLabel(profiles.active_profile)}</strong> ·
-              actual thermal mode <strong>{thermalLabel(capabilities.platform.current)}</strong>
-              {profileModified ? "· modified" : ""}
-            </p>
-            <p class="hint">
-              A profile applies thermal mode + EC limits + CPU + battery + power-saving. Manual changes mark it
-              modified; re-select it to re-apply. <code>Custom</code> profile = <code>custom</code> thermal mode
-              (EC-writable); raw changes are not a separate profile. Adaptive CPU cap is separate and off in
-              <code>performance</code>/<code>max-power</code>.
-            </p>
-          </section>
-        {:else}
-          <section class="notice">
-            loq-powerd is not running; profiles cannot be switched. Start the daemon to list available profiles.
-          </section>
-        {/if}
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Power mode</h2>
+            <span class="hint">
+              active <strong>{powerModeLabel(capabilities.platform.current)}</strong>
+            </span>
+          </div>
+          <div class="mode-row">
+            {#each POWER_MODES as mode}
+              <button
+                class="mode"
+                class:active={mode.token === capabilities.platform.current}
+                onclick={() => switchMode(mode.token)}
+                disabled={busy}
+              >
+                {mode.label}
+              </button>
+            {/each}
+          </div>
+          <p class="hint" style="margin-top: 8px;">
+            Pick a power mode; the EC limits below are read for it. Adjust the sliders and apply to persist
+            into this mode.
+            {dirty ? " · modified" : ""}
+          </p>
+        </section>
 
         <section class="panel">
           <div class="panel-head">
@@ -689,10 +662,9 @@
           {/if}
         </section>
 
-        {#if capabilities.platform.current === "custom"}
         <section class="panel">
           <div class="panel-head">
-            <h2>EC power (Custom)</h2>
+            <h2>EC power</h2>
             <span class="hint">{capabilities.ec.base ?? "no lenovo-wmi-other found"}</span>
           </div>
           <div class="slider-list">
@@ -732,7 +704,6 @@
             </button>
           </div>
         </section>
-        {/if}
       {:else if tab === "battery"}
         <BatteryPage
           capabilities={capabilities}
