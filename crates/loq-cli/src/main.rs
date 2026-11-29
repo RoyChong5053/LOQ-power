@@ -725,9 +725,9 @@ fn handle_legion(command: LegionCommand, json: bool, dry_run: bool) -> Result<()
         LegionCommand::Curve { command } => match command {
             CurveCommand::Show => {
                 let info = legion::detect(&fs);
-                let curve = info
-                    .fan_curve
-                    .ok_or_else(|| anyhow::anyhow!("no LenovoLegionLinux fan curve exposed on this machine"))?;
+                let curve = info.fan_curve.ok_or_else(|| {
+                    anyhow::anyhow!("no LenovoLegionLinux fan curve exposed on this machine")
+                })?;
                 if json {
                     print_json(&curve)?;
                 } else {
@@ -739,9 +739,9 @@ fn handle_legion(command: LegionCommand, json: bool, dry_run: bool) -> Result<()
             }
             CurveCommand::Save { file } => {
                 let info = legion::detect(&fs);
-                let curve = info
-                    .fan_curve
-                    .ok_or_else(|| anyhow::anyhow!("no LenovoLegionLinux fan curve exposed on this machine"))?;
+                let curve = info.fan_curve.ok_or_else(|| {
+                    anyhow::anyhow!("no LenovoLegionLinux fan curve exposed on this machine")
+                })?;
                 legion::save_curve(&curve, &file)?;
                 println!("saved fan curve to {}", file.display());
             }

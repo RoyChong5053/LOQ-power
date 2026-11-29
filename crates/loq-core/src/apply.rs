@@ -147,9 +147,7 @@ pub fn apply(fs: &Sysfs, request: &ApplyRequest) -> ApplyResponse {
         let unchanged = battery
             .as_ref()
             .and_then(|battery| battery.charge_type.as_deref())
-            .is_some_and(|current| {
-                current.eq_ignore_ascii_case(&battery_request.charge_type)
-            });
+            .is_some_and(|current| current.eq_ignore_ascii_case(&battery_request.charge_type));
 
         if unchanged && !battery_request.force.unwrap_or(false) {
             response.skipped.push(format!(
@@ -307,7 +305,12 @@ mod tests {
     fn skips_when_charge_matches_and_not_forced() {
         let fs = battery_fs("Fast [Standard] Long_Life");
         let response = apply(&fs, &battery_request(false, "Standard"));
-        assert!(response.skipped.iter().any(|note| note.contains("already Standard")));
+        assert!(
+            response
+                .skipped
+                .iter()
+                .any(|note| note.contains("already Standard"))
+        );
         assert!(response.writes.is_empty());
     }
 
@@ -316,10 +319,12 @@ mod tests {
         let fs = battery_fs("Fast [Standard] Long_Life");
         let response = apply(&fs, &battery_request(false, "Long_Life"));
         assert!(response.ok);
-        assert!(response
-            .writes
-            .iter()
-            .any(|write| write.target.ends_with("charge_types")));
+        assert!(
+            response
+                .writes
+                .iter()
+                .any(|write| write.target.ends_with("charge_types"))
+        );
     }
 
     #[test]
@@ -334,10 +339,12 @@ mod tests {
                 .iter()
                 .any(|note| note.contains("already Standard"))
         );
-        assert!(response
-            .writes
-            .iter()
-            .any(|write| write.target.ends_with("charge_types")));
+        assert!(
+            response
+                .writes
+                .iter()
+                .any(|write| write.target.ends_with("charge_types"))
+        );
         // Final write landed on the requested type.
         assert_eq!(
             fs.read("sys/class/power_supply/BAT1/charge_types").unwrap(),

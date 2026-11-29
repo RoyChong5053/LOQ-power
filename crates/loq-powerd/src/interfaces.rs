@@ -113,7 +113,10 @@ fn apply_ppd_effective(state: &SharedState) -> Option<loq_core::ApplyResponse> {
 }
 
 fn sync_ppd(state: &SharedState) {
-    state.write().unwrap_or_else(crate::lock::recover).sync_ppd_base();
+    state
+        .write()
+        .unwrap_or_else(crate::lock::recover)
+        .sync_ppd_base();
 }
 
 fn to_json<T: serde::Serialize>(value: &T) -> String {
@@ -508,10 +511,8 @@ impl PowerIface {
         // Persist only the target key, so comments and other sections survive.
         let path = crate::config_path();
         let content = std::fs::read_to_string(&path).unwrap_or_default();
-        let updated =
-            set_thermal_target_in(&content, target_c).map_err(|error| {
-                fdo::Error::Failed(format!("写入配置失败: {error}"))
-            })?;
+        let updated = set_thermal_target_in(&content, target_c)
+            .map_err(|error| fdo::Error::Failed(format!("写入配置失败: {error}")))?;
         std::fs::write(&path, updated)
             .map_err(|error| fdo::Error::Failed(format!("无法写入 {}: {error}", path.display())))?;
 
@@ -581,10 +582,12 @@ fn set_thermal_target_in(content: &str, target_c: f64) -> anyhow::Result<String>
 /// True when `trimmed` names the `target_c` key (not e.g. `target_cool`).
 fn is_target_c_key(trimmed: &str) -> bool {
     const KEY: &str = "target_c";
-    trimmed == KEY || (trimmed.starts_with(KEY) && matches!(
-        trimmed[KEY.len()..].chars().next(),
-        Some(c) if c.is_ascii_whitespace() || c == '='
-    ))
+    trimmed == KEY
+        || (trimmed.starts_with(KEY)
+            && matches!(
+                trimmed[KEY.len()..].chars().next(),
+                Some(c) if c.is_ascii_whitespace() || c == '='
+            ))
 }
 
 /// Replace the value on a `target_c` line, keeping indentation and any trailing
@@ -593,9 +596,7 @@ fn rewrite_target_line(line: &str, value: &str) -> String {
     let indent: String = line.chars().take_while(|c| c.is_whitespace()).collect();
     let rest = &line[indent.len()..];
     let after_key = &rest["target_c".len()..];
-    let eq = after_key
-        .find('=')
-        .expect("target_c line has no '='");
+    let eq = after_key.find('=').expect("target_c line has no '='");
     let before_eq = &after_key[..eq];
     let after_eq = after_key[eq + 1..].trim_start();
     let split = after_eq.find(char::is_whitespace).unwrap_or(after_eq.len());
@@ -613,7 +614,10 @@ pub struct PpdIface {
 impl PpdIface {
     #[zbus(property)]
     fn active_profile(&self) -> String {
-        self.state.read().unwrap_or_else(crate::lock::recover).ppd_active()
+        self.state
+            .read()
+            .unwrap_or_else(crate::lock::recover)
+            .ppd_active()
     }
 
     #[zbus(property)]
@@ -711,7 +715,10 @@ impl PpdIface {
             return Err(fdo::Error::Failed(response.errors.join("; ")));
         }
 
-        self.state.write().unwrap_or_else(crate::lock::recover).ppd_base = profile;
+        self.state
+            .write()
+            .unwrap_or_else(crate::lock::recover)
+            .ppd_base = profile;
 
         let _ = publish(conn, &self.state).await;
         Ok(())
@@ -797,12 +804,27 @@ platform = \"balanced\"\n";
         let out = set_thermal_target_in(EXAMPLE, 85.0).unwrap();
 
         // Only the target line changed; every comment and key is intact.
-        assert!(out.contains("# working point (shown in the UI)"), "header comment dropped:\n{out}");
-        assert!(out.contains("# keep the die near this"), "inline comment dropped:\n{out}");
+        assert!(
+            out.contains("# working point (shown in the UI)"),
+            "header comment dropped:\n{out}"
+        );
+        assert!(
+            out.contains("# keep the die near this"),
+            "inline comment dropped:\n{out}"
+        );
         assert!(out.contains("hot_c = 92"), "other key changed:\n{out}");
-        assert!(out.contains("platform = \"balanced\""), "unrelated section changed:\n{out}");
-        assert!(out.contains("target_c = 85.0"), "target not rewritten:\n{out}");
-        assert!(!out.contains("target_c = 90 "), "old value still present:\n{out}");
+        assert!(
+            out.contains("platform = \"balanced\""),
+            "unrelated section changed:\n{out}"
+        );
+        assert!(
+            out.contains("target_c = 85.0"),
+            "target not rewritten:\n{out}"
+        );
+        assert!(
+            !out.contains("target_c = 90 "),
+            "old value still present:\n{out}"
+        );
     }
 
     #[test]
@@ -812,16 +834,25 @@ platform = \"balanced\"\n";
 [power]\n\
 auto_switch = true\n";
         let out = set_thermal_target_in(NO_THERMAL, 80.0).unwrap();
-        assert!(out.contains("[thermal]"), "missing section not created:\n{out}");
+        assert!(
+            out.contains("[thermal]"),
+            "missing section not created:\n{out}"
+        );
         assert!(out.contains("target_c = 80.0"), "target not set:\n{out}");
-        assert!(out.contains("auto_switch = true"), "unrelated key dropped:\n{out}");
+        assert!(
+            out.contains("auto_switch = true"),
+            "unrelated key dropped:\n{out}"
+        );
     }
 
     #[test]
     fn thermal_target_adds_decimal_to_whole_numbers() {
         // A bare integer would fail to parse back into the f64 field.
         let out = set_thermal_target_in("[thermal]\ntarget_c = 90\n", 90.0).unwrap();
-        assert!(out.contains("target_c = 90.0"), "whole number not suffixed with .0:\n{out}");
+        assert!(
+            out.contains("target_c = 90.0"),
+            "whole number not suffixed with .0:\n{out}"
+        );
     }
 
     #[test]
@@ -829,7 +860,10 @@ auto_switch = true\n";
         // `target_cooling` must be left alone; only `target_c` is rewritten.
         const CFG: &str = "[thermal]\ntarget_cooling = disabled\n";
         let out = set_thermal_target_in(CFG, 75.0).unwrap();
-        assert!(out.contains("target_cooling = disabled"), "similar key altered:\n{out}");
+        assert!(
+            out.contains("target_cooling = disabled"),
+            "similar key altered:\n{out}"
+        );
         assert!(out.contains("target_c = 75.0"), "target not set:\n{out}");
     }
 }

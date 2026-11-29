@@ -242,7 +242,11 @@ mod tests {
         let root = unique_root("bat");
         write(&root, "sys/class/power_supply/BAT1/type", "Battery");
         write(&root, "sys/class/power_supply/BAT1/status", "Charging");
-        write(&root, "sys/class/power_supply/BAT1/charge_types", charge_types);
+        write(
+            &root,
+            "sys/class/power_supply/BAT1/charge_types",
+            charge_types,
+        );
         Sysfs::with_root(root)
     }
 

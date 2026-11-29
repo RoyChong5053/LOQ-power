@@ -324,9 +324,9 @@ pub fn resolve(fs: &Sysfs, profile: &Profile) -> Resolved {
     let attributes = ec::discover(fs).attributes;
     for (name, value) in &profile.ec {
         let Some(attribute) = attributes.iter().find(|attribute| &attribute.name == name) else {
-            resolved
-                .warnings
-                .push(format!("EC attribute {name} is not present on this machine; skipped"));
+            resolved.warnings.push(format!(
+                "EC attribute {name} is not present on this machine; skipped"
+            ));
             continue;
         };
 
@@ -380,17 +380,17 @@ pub fn resolve(fs: &Sysfs, profile: &Profile) -> Resolved {
             && value < min
         {
             cpu_request.min_khz = Some(min);
-            resolved
-                .warnings
-                .push(format!("CPU minimum frequency raised to hardware floor {min} kHz"));
+            resolved.warnings.push(format!(
+                "CPU minimum frequency raised to hardware floor {min} kHz"
+            ));
         }
         if let (Some(max), Some(value)) = (info.cpuinfo_max_khz, cpu_request.max_khz)
             && value > max
         {
             cpu_request.max_khz = Some(max);
-            resolved
-                .warnings
-                .push(format!("CPU maximum frequency limited to hardware ceiling {max} kHz"));
+            resolved.warnings.push(format!(
+                "CPU maximum frequency limited to hardware ceiling {max} kHz"
+            ));
         }
         request.cpu = Some(cpu_request);
     }

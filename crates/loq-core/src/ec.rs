@@ -32,7 +32,12 @@ pub struct EcInfo {
 
 /// Known attributes, in the order the UI should show them.
 const KNOWN: &[(&str, &str, &str, &str)] = &[
-    ("gpu_nv_ctgp", "GPU cTGP", "Configurable total graphics power", "W"),
+    (
+        "gpu_nv_ctgp",
+        "GPU cTGP",
+        "Configurable total graphics power",
+        "W",
+    ),
     ("gpu_nv_ppab", "GPU PPAB", "Power acceleration boost", "W"),
     (
         "gpu_nv_ac_offset",
@@ -41,12 +46,22 @@ const KNOWN: &[(&str, &str, &str, &str)] = &[
         "W",
     ),
     ("gpu_nv_cpu_boost", "GPU→CPU Boost", "Dynamic boost", "W"),
-    ("gpu_temp", "GPU Temperature Limit", "GPU thermal load limit", "°C"),
+    (
+        "gpu_temp",
+        "GPU Temperature Limit",
+        "GPU thermal load limit",
+        "°C",
+    ),
     ("ppt_pl1_spl", "CPU PL1", "Sustained power limit", "W"),
     ("ppt_pl2_sppt", "CPU PL2", "Short-term power limit", "W"),
     ("ppt_pl3_fppt", "CPU PL3", "Fast power tracking", "W"),
     ("ppt_cpu_cl", "CPU Cross-Load", "Cross-load power", "W"),
-    ("cpu_temp", "CPU Temperature Limit", "CPU thermal load limit", "°C"),
+    (
+        "cpu_temp",
+        "CPU Temperature Limit",
+        "CPU thermal load limit",
+        "°C",
+    ),
 ];
 
 fn known(name: &str) -> Option<(&'static str, &'static str, &'static str)> {

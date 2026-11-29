@@ -38,7 +38,10 @@ fn switch_to(state: &SharedState, source: PowerSource) {
     }
 
     if response.ok {
-        state.write().unwrap_or_else(crate::lock::recover).active_profile = profile_name.clone();
+        state
+            .write()
+            .unwrap_or_else(crate::lock::recover)
+            .active_profile = profile_name.clone();
         tracing::info!(profile = %profile_name, "automatic profile applied");
     } else {
         tracing::error!(

@@ -34,7 +34,10 @@ const KNOWN: &[(&str, &str)] = &[
         "Battery conservation mode (deprecated; equals Long_Life in charge_types)",
     ),
     ("camera_power", "Camera power"),
-    ("touchpad", "Touchpad power (some models need a module parameter)"),
+    (
+        "touchpad",
+        "Touchpad power (some models need a module parameter)",
+    ),
     ("usb_charging", "USB charging while powered off"),
 ];
 

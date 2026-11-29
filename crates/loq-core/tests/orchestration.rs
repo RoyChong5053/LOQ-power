@@ -203,7 +203,10 @@ fn force_reasserts_a_matching_charge_type() {
             .any(|note| note.contains("already Standard")),
         "should not skip a forced re-assert"
     );
-    assert_eq!(read(root, "/sys/class/power_supply/BAT1/charge_types"), "Standard");
+    assert_eq!(
+        read(root, "/sys/class/power_supply/BAT1/charge_types"),
+        "Standard"
+    );
 }
 
 #[test]
@@ -247,7 +250,9 @@ fn long_life_80_percent_reasserts_on_matching_value() {
     let resp = apply::apply(&sysfs, &forced);
     assert!(resp.ok, "errors: {:?}", resp.errors);
     assert!(
-        resp.writes.iter().any(|w| w.target.ends_with("charge_types")),
+        resp.writes
+            .iter()
+            .any(|w| w.target.ends_with("charge_types")),
         "expected a charge_types write, got: {resp:?}"
     );
     assert_eq!(
